@@ -12,4 +12,4 @@ The Georgia Simulations CAD in its own window, with **push-to-talk that works wh
 Windows may show "Windows protected your PC" because the app isn't code-signed: click **More info → Run anyway**.
 
 ## Releasing
-Bump `version` in package.json, then push a tag (`git tag v1.0.1 && git push --tags`). GitHub Actions builds the installer and publishes it; installed apps update themselves.
+Bump `version` in package.json and push to `main`. GitHub Actions builds the installer and publishes it; installed apps update themselves.

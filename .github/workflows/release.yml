@@ -1,7 +1,10 @@
 name: Build & release
+# Builds the Windows installer and publishes it as a GitHub release named after package.json's version.
+# Bump "version" in package.json to ship an update; installed apps pick it up automatically.
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths-ignore: ['README.md']
   workflow_dispatch:
 permissions:
   contents: write
@@ -12,7 +15,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: npm install
+      - run: npm ci
       - run: npx electron-builder --win --publish always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
