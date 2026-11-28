@@ -101,7 +101,7 @@
   function boot(hash) {
     if (wv) return;
     wv = document.createElement('webview');
-    wv.setAttribute('partition', 'persist:gs');
+    wv.setAttribute('partition', 'persist:gs-overlay');
     wv.setAttribute('src', 'https://georgiasimulations.xyz/cad?frame=1' + (hash && hash !== '#/' ? hash : '#/police'));
     wv.addEventListener('dom-ready', fit);
     let failed = false;

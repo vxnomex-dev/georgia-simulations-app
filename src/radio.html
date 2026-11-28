@@ -138,7 +138,7 @@
   }
   setInterval(() => { const t = document.getElementById('t'); if (t && txStart) t.textContent = ((Date.now() - txStart) / 1000).toFixed(1) + 's'; }, 100);
   gsOverlay.onState((s) => { if (s && s.mode === 'tx' && !(last && last.mode === 'tx')) txStart = Date.now(); last = s; render(); });
-  gsOverlay.onMode((m) => document.body.classList.toggle('edit', !!m.edit));
+  gsOverlay.onMode((m) => { document.body.classList.toggle('edit', !!m.edit); if (m.scale) document.documentElement.style.zoom = m.scale; });
   gsOverlay.ready();
   render();
   $('hide').onclick = () => gsOverlay.hide();

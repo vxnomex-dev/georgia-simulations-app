@@ -142,8 +142,19 @@ function ovMode(kind) {
   w.setIgnoreMouseEvents(!OVS.edit);
   w.setFocusable(!!OVS.edit);
   w.setOpacity(Math.min(1, Math.max(0.3, OVS[kind].opacity || 1)));
-  if (kind === 'radio') w.webContents.setZoomFactor(OVS.radio.scale);
   w.webContents.send('ov:mode', { edit: OVS.edit, opacity: OVS[kind].opacity, scale: OVS[kind].scale, hash: OVS.cad.hash });
+}
+// The laptop's CAD runs in its own session (with the sign-in copied over). Zoom in Chromium is per site *and* session,
+// so scaling the laptop's screen can no longer zoom the main CAD window.
+const OV_PARTITION = 'persist:gs-overlay';
+async function syncOverlaySignIn() {
+  try {
+    const src = session.fromPartition('persist:gs'), dst = session.fromPartition(OV_PARTITION);
+    for (const c of await src.cookies.get({ domain: 'georgiasimulations.xyz' })) {
+      await dst.cookies.set({ url: `https://${c.domain.replace(/^\./, '')}${c.path || '/'}`, name: c.name, value: c.value, path: c.path, secure: c.secure, httpOnly: c.httpOnly,
+        ...(c.sameSite && c.sameSite !== 'unspecified' ? { sameSite: c.sameSite } : {}), ...(c.expirationDate ? { expirationDate: c.expirationDate } : {}) }).catch(() => {});
+    }
+  } catch (e) { console.error('overlay sign-in copy failed', e); }
 }
 function ovCreate(kind) {
   if (!ovAllowed) return null;
@@ -163,10 +174,11 @@ function ovCreate(kind) {
     // the laptop's screen is a <webview> showing the CAD in display mode, signed in with the same session
     w.webContents.on('will-attach-webview', (e, wp, params) => {
       delete wp.preload; wp.nodeIntegration = false; wp.contextIsolation = true; wp.sandbox = true;
-      if (!/^https:\/\/georgiasimulations\.xyz\//.test(params.src || '') || params.partition !== 'persist:gs') e.preventDefault();
+      if (!/^https:\/\/georgiasimulations\.xyz\//.test(params.src || '') || params.partition !== OV_PARTITION) e.preventDefault();
     });
   }
-  w.loadFile(path.join(__dirname, kind === 'cad' ? 'mdt.html' : 'radio.html'));
+  if (kind === 'cad') syncOverlaySignIn().finally(() => { if (!w.isDestroyed()) w.loadFile(path.join(__dirname, 'mdt.html')); });
+  else w.loadFile(path.join(__dirname, 'radio.html'));
   w.once('ready-to-show', () => { ovMode(kind); w.showInactive(); if (kind === 'radio' && lastRadio) w.webContents.send('ov:state', lastRadio); });
   const remember = () => { if (w.isDestroyed()) return; const nb = w.getBounds(); if (kind === 'cad') OVS.cad.bounds = nb; else OVS.radio.bounds = { x: nb.x, y: nb.y }; ovSave(); };
   w.on('moved', remember); w.on('resized', remember);
@@ -201,7 +213,7 @@ function ovSet(patch = {}) {
   for (const k of ['cad', 'radio']) {
     const p = patch[k]; if (!p) continue;
     if (typeof p.opacity === 'number') { OVS[k].opacity = Math.min(1, Math.max(0.3, p.opacity)); ovMode(k); }
-    if (k === 'radio' && typeof p.scale === 'number') { OVS.radio.scale = Math.min(1.8, Math.max(0.5, p.scale)); const w = OVW.radio; if (w && !w.isDestroyed()) { w.setSize(Math.round(RADIO_W * OVS.radio.scale), Math.round(RADIO_H * OVS.radio.scale)); ovMode('radio'); } }
+    if (k === 'radio' && typeof p.scale === 'number') { OVS.radio.scale = Math.min(1.8, Math.max(0.5, p.scale)); const w = OVW.radio; if (w && !w.isDestroyed()) { w.setResizable(true); w.setSize(Math.round(RADIO_W * OVS.radio.scale), Math.round(RADIO_H * OVS.radio.scale)); w.setResizable(false); ovMode('radio'); } }
     if (typeof p.on === 'boolean' && p.on !== OVS[k].on) ovToggle(k, p.on);
   }
   ovSave(); ovBroadcast();
@@ -216,7 +228,7 @@ function resizeTick() {
   const w = rs.win; if (!w || w.isDestroyed()) return resizeStop();
   const pt = screen.getCursorScreenPoint(), dx = pt.x - rs.cx, dy = pt.y - rs.cy;
   if (rs.kind === 'cad') w.setBounds({ x: rs.b.x, y: rs.b.y, width: Math.max(480, Math.min(2600, rs.b.width + dx)), height: Math.max(350, Math.min(1600, rs.b.height + dy)) });
-  else { const sc = Math.min(1.8, Math.max(0.4, (rs.b.height + dy) / RADIO_H)); if (Math.abs(sc - OVS.radio.scale) > 0.004) { OVS.radio.scale = sc; w.setBounds({ x: rs.b.x, y: rs.b.y, width: Math.round(RADIO_W * sc), height: Math.round(RADIO_H * sc) }); w.webContents.setZoomFactor(sc); } }
+  else { const sc = Math.min(1.8, Math.max(0.4, (rs.b.height + dy) / RADIO_H)); if (Math.abs(sc - OVS.radio.scale) > 0.004) { OVS.radio.scale = sc; w.setBounds({ x: rs.b.x, y: rs.b.y, width: Math.round(RADIO_W * sc), height: Math.round(RADIO_H * sc) }); ovMode('radio'); } }
   if (Date.now() - rs.at > 60e3) resizeStop();
 }
 function resizeStop() {
@@ -238,7 +250,7 @@ ipcMain.on('ov:resize-end', () => resizeStop());
 ipcMain.on('ov:resize', (e, { w, h }) => {
   const bw = BrowserWindow.fromWebContents(e.sender); if (!bw || !OVS.edit) return;
   if (bw === OVW.cad) { bw.setSize(Math.max(560, Math.min(2600, w)), Math.max(420, Math.min(1600, h))); }
-  else if (bw === OVW.radio) { OVS.radio.scale = Math.min(1.8, Math.max(0.5, h / RADIO_H)); bw.setSize(Math.round(RADIO_W * OVS.radio.scale), Math.round(RADIO_H * OVS.radio.scale)); ovMode('radio'); ovBroadcast(); }
+  else if (bw === OVW.radio) { OVS.radio.scale = Math.min(1.8, Math.max(0.5, h / RADIO_H)); bw.setResizable(true); bw.setSize(Math.round(RADIO_W * OVS.radio.scale), Math.round(RADIO_H * OVS.radio.scale)); bw.setResizable(false); ovMode('radio'); ovBroadcast(); }
   ovSave();
 });
 ipcMain.on('ov:done', () => ovEdit(false));
