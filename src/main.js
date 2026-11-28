@@ -58,6 +58,17 @@ function createWindow() {
     webPreferences: { partition: 'persist:gs', preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false },
   });
   win.loadURL(CAD + '/cad');
+  // Zoom: always start at 100% (a stray Ctrl+wheel used to stick), and handle the zoom keys ourselves
+  const zoom = (z) => win.webContents.setZoomFactor(Math.min(2, Math.max(0.5, Math.round(z * 10) / 10)));
+  win.webContents.on('did-finish-load', () => zoom(1));
+  win.webContents.setVisualZoomLevelLimits(1, 1).catch(() => {});
+  win.webContents.on('before-input-event', (e, i) => {
+    if (i.type !== 'keyDown' || !(i.control || i.meta) || i.alt) return;
+    const f = win.webContents.getZoomFactor();
+    if (i.key === '0' || i.code === 'Numpad0') { e.preventDefault(); zoom(1); }
+    else if (i.key === '=' || i.key === '+' || i.code === 'NumpadAdd') { e.preventDefault(); zoom(f + 0.1); }
+    else if (i.key === '-' || i.code === 'NumpadSubtract') { e.preventDefault(); zoom(f - 0.1); }
+  });
   win.once('ready-to-show', () => win.show());
   win.webContents.setWindowOpenHandler(({ url }) => { if (allowed(url)) { win.loadURL(url); } else shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (!allowed(url)) { e.preventDefault(); shell.openExternal(url); } });
@@ -255,6 +266,7 @@ function buildTrayMenu() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Open Georgia Simulations', click: () => { win.show(); win.focus(); } },
     { label: 'Reload', click: () => win.reload() },
+    { label: 'Reset zoom (100%)', click: () => { win.webContents.setZoomFactor(1); win.show(); } },
     { type: 'separator' },
     { label: 'Streamer overlays', submenu: [
       { label: 'CAD on a laptop', type: 'checkbox', checked: !!OVS.cad.on, accelerator: KEYS.cad, click: () => ovToggle('cad') },
