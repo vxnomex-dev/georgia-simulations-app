@@ -42,7 +42,7 @@ function startHook() {
   uIOhook.on('keydown', e => { if (e.keycode === keycodeFor(binding)) ptt(true); });
   uIOhook.on('keyup', e => { if (e.keycode === keycodeFor(binding)) ptt(false); });
   uIOhook.on('mousedown', e => { if (e.button === mouseFor(binding)) ptt(true); });
-  uIOhook.on('mouseup', e => { if (e.button === mouseFor(binding)) ptt(false); });
+  uIOhook.on('mouseup', e => { if (e.button === 1 && rs) resizeStop(); if (e.button === mouseFor(binding)) ptt(false); });
   try { uIOhook.start(); } catch (e) { console.error('uiohook start failed', e); }
 }
 
@@ -91,26 +91,32 @@ function showOverlay(state) {
 /* ---------------- streamer overlays: the CAD on a laptop + a handheld radio ----------------
    Both are transparent, always-on-top windows. "Move & resize" (edit) mode makes them draggable and usable;
    otherwise they're click-through so they never get in the way of the game. Positions are remembered. */
-const RADIO_W = 236, RADIO_H = 640;
+const RADIO_W = 236, RADIO_H = 640, OV_VERSION = 2;
 const OVW = { cad: null, radio: null };
 const ovFile = () => path.join(app.getPath('userData'), 'overlays.json');
 function ovDefaults() {
   const wa = screen.getPrimaryDisplay().workArea;
   return {
-    edit: false,
-    cad: { on: false, opacity: 1, hash: '', bounds: { width: 980, height: 720, x: wa.x + wa.width - 1000, y: wa.y + wa.height - 740 } },
-    radio: { on: false, opacity: 1, scale: 0.9, bounds: { x: wa.x + 30, y: wa.y + wa.height - Math.round(RADIO_H * 0.9) - 20 } },
+    v: OV_VERSION, edit: false,
+    cad: { on: false, opacity: 1, hash: '', bounds: { width: 720, height: 520, x: wa.x + wa.width - 740, y: wa.y + wa.height - 540 } },
+    radio: { on: false, opacity: 1, scale: 0.62, bounds: { x: wa.x + 30, y: wa.y + wa.height - Math.round(RADIO_H * 0.62) - 20 } },
   };
 }
 function ovLoad() {
   const d = ovDefaults();
-  try { const j = JSON.parse(fs.readFileSync(ovFile(), 'utf8')); return { ...d, edit: false, cad: { ...d.cad, ...j.cad, on: !!(j.cad && j.cad.on) }, radio: { ...d.radio, ...j.radio, on: !!(j.radio && j.radio.on) } }; }
+  try {
+    const j = JSON.parse(fs.readFileSync(ovFile(), 'utf8'));
+    const cad = { ...d.cad, ...j.cad, on: !!(j.cad && j.cad.on) }, radio = { ...d.radio, ...j.radio, on: !!(j.radio && j.radio.on) };
+    if (j.v !== OV_VERSION) { cad.bounds = d.cad.bounds; radio.bounds = d.radio.bounds; radio.scale = d.radio.scale; } // 1.1.0 started them too big
+    return { ...d, edit: false, cad, radio };
+  }
   catch { return d; }
 }
 let OVS = { edit: false, cad: { on: false }, radio: { on: false } };
+let ovAllowed = false; // set by the CAD page: overlays are for the police panel only
 let ovSaveT = null;
-const ovSave = () => { clearTimeout(ovSaveT); ovSaveT = setTimeout(() => fs.writeFile(ovFile(), JSON.stringify(OVS), () => {}), 400); };
-const ovPublic = () => ({ edit: OVS.edit, cad: { on: OVS.cad.on, opacity: OVS.cad.opacity }, radio: { on: OVS.radio.on, opacity: OVS.radio.opacity, scale: OVS.radio.scale } });
+const ovSave = () => { clearTimeout(ovSaveT); ovSaveT = setTimeout(() => fs.writeFile(ovFile(), JSON.stringify({ ...OVS, v: OV_VERSION }), () => {}), 400); };
+const ovPublic = () => ({ allowed: ovAllowed, edit: OVS.edit, cad: { on: OVS.cad.on, opacity: OVS.cad.opacity }, radio: { on: OVS.radio.on, opacity: OVS.radio.opacity, scale: OVS.radio.scale } });
 function ovBroadcast() {
   if (win && !win.isDestroyed()) win.webContents.send('gs:overlays', ovPublic());
   buildTrayMenu();
@@ -129,6 +135,7 @@ function ovMode(kind) {
   w.webContents.send('ov:mode', { edit: OVS.edit, opacity: OVS[kind].opacity, scale: OVS[kind].scale, hash: OVS.cad.hash });
 }
 function ovCreate(kind) {
+  if (!ovAllowed) return null;
   if (OVW[kind] && !OVW[kind].isDestroyed()) return OVW[kind];
   const d = ovDefaults();
   let b;
@@ -157,6 +164,7 @@ function ovCreate(kind) {
   return w;
 }
 function ovToggle(kind, on = !OVS[kind].on) {
+  if (on && !ovAllowed) { try { tray && tray.displayBalloon({ title: 'Overlays', content: 'Overlays are part of the police panel. Sign in with a police role to use them.', iconType: 'info' }); } catch { } return; }
   OVS[kind].on = on;
   if (on) ovCreate(kind); else if (OVW[kind] && !OVW[kind].isDestroyed()) OVW[kind].close();
   if (kind === 'radio' && overlay && !overlay.isDestroyed() && on) overlay.hide();
@@ -169,6 +177,13 @@ function ovEdit(on = !OVS.edit) {
   ovBroadcast();
 }
 function ovSet(patch = {}) {
+  if (typeof patch.allowed === 'boolean' && patch.allowed !== ovAllowed) {
+    ovAllowed = patch.allowed;
+    for (const k of ['cad', 'radio']) {
+      if (!ovAllowed && OVW[k] && !OVW[k].isDestroyed()) OVW[k].close(); // keep the preference, just hide
+      if (ovAllowed && OVS[k].on) ovCreate(k);
+    }
+  }
   if (patch.reset) { const d = ovDefaults(); OVS.cad.bounds = d.cad.bounds; OVS.radio.bounds = d.radio.bounds; OVS.radio.scale = d.radio.scale;
     for (const k of ['cad', 'radio']) if (OVW[k] && !OVW[k].isDestroyed()) { OVW[k].close(); OVW[k] = null; if (OVS[k].on) setTimeout(() => ovCreate(k), 150); } }
   if (typeof patch.edit === 'boolean') ovEdit(patch.edit);
@@ -182,6 +197,33 @@ function ovSet(patch = {}) {
 }
 ipcMain.handle('gs:ov:get', () => ovPublic());
 ipcMain.on('gs:ov:set', (_e, patch) => ovSet(patch && typeof patch === 'object' ? patch : {}));
+// Resizing is driven from here: the page says "start", then we follow the cursor until the mouse is released.
+// (The laptop's screen is a webview, which swallows mouse events, so tracking them in the page was unreliable.)
+let rs = null;
+function resizeTick() {
+  if (!rs) return;
+  const w = rs.win; if (!w || w.isDestroyed()) return resizeStop();
+  const pt = screen.getCursorScreenPoint(), dx = pt.x - rs.cx, dy = pt.y - rs.cy;
+  if (rs.kind === 'cad') w.setBounds({ x: rs.b.x, y: rs.b.y, width: Math.max(480, Math.min(2600, rs.b.width + dx)), height: Math.max(350, Math.min(1600, rs.b.height + dy)) });
+  else { const sc = Math.min(1.8, Math.max(0.4, (rs.b.height + dy) / RADIO_H)); if (Math.abs(sc - OVS.radio.scale) > 0.004) { OVS.radio.scale = sc; w.setBounds({ x: rs.b.x, y: rs.b.y, width: Math.round(RADIO_W * sc), height: Math.round(RADIO_H * sc) }); w.webContents.setZoomFactor(sc); } }
+  if (Date.now() - rs.at > 60e3) resizeStop();
+}
+function resizeStop() {
+  if (!rs) return;
+  clearInterval(rs.timer);
+  const { win: w, kind } = rs; rs = null;
+  if (w && !w.isDestroyed()) { w.setResizable(false); const b = w.getBounds(); if (kind === 'cad') OVS.cad.bounds = b; else OVS.radio.bounds = { x: b.x, y: b.y }; w.webContents.send('ov:resized'); }
+  ovSave(); ovBroadcast();
+}
+ipcMain.on('ov:resize-start', (e) => {
+  const bw = BrowserWindow.fromWebContents(e.sender); if (!bw || !OVS.edit) return;
+  const kind = bw === OVW.cad ? 'cad' : bw === OVW.radio ? 'radio' : null; if (!kind) return;
+  resizeStop();
+  const pt = screen.getCursorScreenPoint();
+  bw.setResizable(true); // setSize is ignored on non-resizable windows on some Windows setups
+  rs = { win: bw, kind, b: bw.getBounds(), cx: pt.x, cy: pt.y, at: Date.now(), timer: setInterval(resizeTick, 16) };
+});
+ipcMain.on('ov:resize-end', () => resizeStop());
 ipcMain.on('ov:resize', (e, { w, h }) => {
   const bw = BrowserWindow.fromWebContents(e.sender); if (!bw || !OVS.edit) return;
   if (bw === OVW.cad) { bw.setSize(Math.max(560, Math.min(2600, w)), Math.max(420, Math.min(1600, h))); }
@@ -251,7 +293,7 @@ function checkUpdates() {
 app.whenReady().then(() => {
   OVS = ovLoad();
   createWindow(); createOverlay(); createTray(); startHook(); registerKeys();
-  for (const k of ['cad', 'radio']) if (OVS[k].on) setTimeout(() => ovCreate(k), 1200); // overlays that were on last time
+  // overlays that were on last time come back once the CAD page confirms police access (gs:ov:set { allowed })
   // the laptop overlay's webview: same rules as the main window (no popups, only our sites)
   app.on('web-contents-created', (_e, wc) => {
     if (wc.getType() !== 'webview') return;

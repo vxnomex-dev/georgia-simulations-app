@@ -70,6 +70,8 @@
   .grip { display: none; position: absolute; right: 2px; bottom: 2px; width: 24px; height: 24px; z-index: 6; cursor: nwse-resize; border-radius: 6px; background: rgba(56,217,169,.9); }
   .grip::after { content: ''; position: absolute; inset: 6px; background: linear-gradient(135deg, transparent 45%, #08130f 45% 55%, transparent 55% 70%, #08130f 70% 80%, transparent 80%); }
   body.edit .grip { display: block; }
+  .shield { display: none; position: fixed; inset: 0; z-index: 4; cursor: nwse-resize; }
+  body.resizing .shield { display: block; }
 </style></head>
 <body>
   <div class="wrap">
@@ -87,7 +89,7 @@
     <div class="deck"><div class="keys" id="keys"></div><div class="pad"></div></div>
   </div>
   <div class="edit-ui"><span>Drag the frame to move · corner to resize</span><button id="done">Done</button><button id="hide">Hide</button></div>
-  <div class="grip" id="grip"></div>
+  <div class="shield"></div><div class="grip" id="grip"></div>
 <script>
   // keyboard
   const K = (n, cls = '') => `<i class="key ${cls}"></i>`.repeat(n);
@@ -100,7 +102,7 @@
     if (wv) return;
     wv = document.createElement('webview');
     wv.setAttribute('partition', 'persist:gs');
-    wv.setAttribute('src', 'https://georgiasimulations.xyz/cad?frame=1' + (hash || '#/'));
+    wv.setAttribute('src', 'https://georgiasimulations.xyz/cad?frame=1' + (hash && hash !== '#/' ? hash : '#/police'));
     wv.addEventListener('dom-ready', fit);
     let failed = false;
     wv.addEventListener('did-fail-load', (e) => { if (e.isMainFrame === false || e.errorCode === -3) return; failed = true; const bt = document.getElementById('boot'); bt.classList.remove('gone'); bt.querySelector('span').textContent = 'Reconnecting…'; setTimeout(() => { failed = false; try { wv.reload(); } catch (err) {} }, 5000); });
@@ -120,10 +122,10 @@
   // corner resize
   const grip = document.getElementById('grip');
   grip.addEventListener('pointerdown', (e) => {
-    e.preventDefault(); grip.setPointerCapture(e.pointerId);
-    const sx = e.screenX, sy = e.screenY, sw = innerWidth, sh = innerHeight; let raf = 0;
-    grip.onpointermove = (ev) => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => gsOverlay.resize(sw + ev.screenX - sx, sh + ev.screenY - sy)); };
-    grip.onpointerup = () => { grip.onpointermove = null; grip.onpointerup = null; };
+    e.preventDefault(); try { grip.setPointerCapture(e.pointerId); } catch (err) {}
+    document.body.classList.add('resizing'); gsOverlay.resizeStart(); // the app follows the cursor until release
+    const end = () => { document.body.classList.remove('resizing'); gsOverlay.resizeEnd(); removeEventListener('pointerup', end); removeEventListener('blur', end); };
+    addEventListener('pointerup', end); addEventListener('blur', end);
   });
 </script>
 </body></html>

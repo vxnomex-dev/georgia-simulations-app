@@ -92,6 +92,8 @@
   .tools button { border: 0; border-radius: 99px; padding: 5px 9px; background: rgba(13,15,17,.92); color: #e9ecef; font: 700 10.5px/1 "Segoe UI", sans-serif; cursor: pointer; border: 1px solid rgba(56,217,169,.5); }
   body.edit .grip { display: block; position: absolute; right: 2px; bottom: 2px; width: 22px; height: 22px; border-radius: 6px; background: rgba(56,217,169,.9); cursor: nwse-resize; -webkit-app-region: no-drag; z-index: 5; }
   .grip::after { content: ''; position: absolute; inset: 5px; background: linear-gradient(135deg, transparent 45%, #08130f 45% 55%, transparent 55% 70%, #08130f 70% 80%, transparent 80%); }
+  .shield { display: none; position: fixed; inset: 0; z-index: 4; cursor: nwse-resize; }
+  body.resizing .shield { display: block; }
 </style></head>
 <body>
   <div class="radio off" id="radio">
@@ -113,7 +115,7 @@
     <div class="brand">GEORGIA SIMULATIONS</div>
   </div>
   <div class="tools"><button id="done">Done</button><button id="hide">Hide</button></div>
-  <div class="grip" id="grip"></div>
+  <div class="shield"></div><div class="grip" id="grip"></div>
 <script>
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -143,10 +145,10 @@
   $('done').onclick = () => gsOverlay.done();
   const grip = $('grip');
   grip.addEventListener('pointerdown', (e) => {
-    e.preventDefault(); grip.setPointerCapture(e.pointerId);
-    const sy = e.screenY, sh = window.outerHeight; let raf = 0;
-    grip.onpointermove = (ev) => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => gsOverlay.resize(0, sh + ev.screenY - sy)); };
-    grip.onpointerup = () => { grip.onpointermove = null; grip.onpointerup = null; };
+    e.preventDefault(); try { grip.setPointerCapture(e.pointerId); } catch (err) {}
+    document.body.classList.add('resizing'); gsOverlay.resizeStart(); // the app follows the cursor until release
+    const end = () => { document.body.classList.remove('resizing'); gsOverlay.resizeEnd(); removeEventListener('pointerup', end); removeEventListener('blur', end); };
+    addEventListener('pointerup', end); addEventListener('blur', end);
   });
 </script>
 </body></html>
