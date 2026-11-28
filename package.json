@@ -1,0 +1,43 @@
+{
+  "name": "georgia-simulations",
+  "productName": "Georgia Simulations",
+  "version": "1.0.0",
+  "description": "Georgia Simulations CAD desktop app with in-game push-to-talk",
+  "main": "src/main.js",
+  "author": "Georgia Simulations",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --publish never",
+    "release": "electron-builder --win --publish always"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "uiohook-napi": "^1.5.5"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "xyz.georgiasimulations.cad",
+    "productName": "Georgia Simulations",
+    "artifactName": "GeorgiaSimulations-Setup.${ext}",
+    "directories": { "buildResources": "build", "output": "dist" },
+    "files": ["src/**/*", "package.json"],
+    "npmRebuild": false,
+    "asarUnpack": ["node_modules/uiohook-napi/**"],
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "build/icon.ico" },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Georgia Simulations",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico"
+    },
+    "publish": [{ "provider": "github", "owner": "vxnomex-dev", "repo": "georgia-simulations-app", "releaseType": "release" }]
+  }
+}

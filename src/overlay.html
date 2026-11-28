@@ -1,0 +1,9 @@
+<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>
+html,body{margin:0;background:transparent;overflow:hidden;font:700 14px "Segoe UI",system-ui,sans-serif;-webkit-user-select:none}
+.p{position:absolute;left:50%;top:6px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;height:44px;padding:0 16px 0 12px;border-radius:14px;background:rgba(17,17,17,.92);border:1px solid rgba(255,255,255,.12);color:#e5e5e5;white-space:nowrap;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.d{width:12px;height:12px;border-radius:50%;background:#51cf66;box-shadow:0 0 12px #51cf66;animation:b 1s infinite}
+.tx .d{background:#e03131;box-shadow:0 0 12px #e03131}.tx{border-color:rgba(255,107,107,.6)}.rx{border-color:rgba(81,207,102,.5)}
+small{color:#909296;font-weight:600}@keyframes b{50%{opacity:.35}}
+</style></head><body><div class="p" id="p"><i class="d"></i><span id="t"></span><small id="c"></small></div>
+<script>window.set=s=>{const p=document.getElementById('p');p.className='p '+(s.mode||'');document.getElementById('t').textContent=s.text||'';document.getElementById('c').textContent=s.channel||'';};</script></body></html>
