@@ -1,0 +1,129 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-src https://georgiasimulations.xyz">
+<title>CAD overlay</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; font-family: "Segoe UI", system-ui, sans-serif; -webkit-user-select: none; user-select: none; }
+  .wrap { position: absolute; inset: 10px 10px 6px; display: flex; flex-direction: column; }
+
+  /* ---------- lid ---------- */
+  .lid { position: relative; flex: 1; min-height: 0; border-radius: 22px; padding: 30px 30px 34px;
+    background:
+      radial-gradient(120% 80% at 50% -10%, rgba(255,255,255,.07), transparent 60%),
+      repeating-linear-gradient(135deg, rgba(255,255,255,.012) 0 2px, transparent 2px 5px),
+      linear-gradient(180deg, #2f3237, #1d1f23 60%, #17191c);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.12), inset 0 -2px 0 rgba(0,0,0,.6), 0 18px 40px rgba(0,0,0,.55), 0 2px 0 #0c0d0f; }
+  .bump { position: absolute; width: 44px; height: 44px; z-index: 1; background: linear-gradient(145deg, #1a1b1e, #0e0f11); border-radius: 18px; box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 3px 8px rgba(0,0,0,.5); }
+  .bump::after { content: ''; position: absolute; inset: 8px; border-radius: 10px; background: repeating-linear-gradient(45deg, rgba(255,255,255,.05) 0 2px, transparent 2px 6px); }
+  .bump.tl { top: -6px; left: -6px; border-top-left-radius: 24px; } .bump.tr { top: -6px; right: -6px; border-top-right-radius: 24px; }
+  .bump.bl { bottom: -6px; left: -6px; border-bottom-left-radius: 24px; } .bump.br { bottom: -6px; right: -6px; border-bottom-right-radius: 24px; }
+  .screw { position: absolute; z-index: 2; width: 7px; height: 7px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #8a8e94, #3a3d42 70%); box-shadow: 0 0 0 1px #0b0c0e; }
+  .screw::after { content: ''; position: absolute; left: 1px; right: 1px; top: 3px; height: 1px; background: #23262a; transform: rotate(35deg); }
+
+  .topbar { position: absolute; top: 9px; left: 70px; right: 70px; height: 14px; display: flex; align-items: center; justify-content: center; gap: 10px; }
+  .cam { width: 9px; height: 9px; border-radius: 50%; background: radial-gradient(circle at 40% 40%, #3b4b66, #0a0d12 70%); box-shadow: 0 0 0 2px #111316; }
+  .label { position: absolute; left: 0; font: 700 9.5px/1 "Segoe UI", sans-serif; letter-spacing: .22em; color: #6d727a; text-transform: uppercase; }
+  .leds { position: absolute; right: 0; display: flex; gap: 9px; align-items: center; }
+  .led { display: flex; align-items: center; gap: 4px; font: 700 8px/1 "Segoe UI", sans-serif; letter-spacing: .12em; color: #60646b; }
+  .led i { width: 6px; height: 6px; border-radius: 50%; background: #2a2d31; }
+  .led.pwr i { background: #51cf66; box-shadow: 0 0 6px #51cf66; }
+  .led.net i { background: #4dabf7; box-shadow: 0 0 6px #4dabf7; animation: blink 2.4s infinite; }
+  .led.gps i { background: #fcc419; box-shadow: 0 0 6px #fcc419; animation: blink 3.7s .8s infinite; }
+  @keyframes blink { 0%, 100% { opacity: 1 } 45% { opacity: 1 } 50% { opacity: .25 } 55% { opacity: 1 } }
+
+  /* ---------- screen ---------- */
+  .screen { position: relative; width: 100%; height: 100%; border-radius: 8px; overflow: hidden; background: #050607;
+    box-shadow: 0 0 0 2px #0a0b0c, 0 0 0 4px #24272b, inset 0 0 18px rgba(0,0,0,.9); }
+  webview { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #111; }
+  .glare { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(115deg, rgba(255,255,255,.06) 0%, rgba(255,255,255,.015) 28%, transparent 42%), radial-gradient(140% 90% at 50% 120%, rgba(0,0,0,.25), transparent 60%); }
+  .boot { position: absolute; inset: 0; display: grid; place-items: center; background: radial-gradient(circle at 50% 45%, #15191f, #07080a 70%); color: #aab1bb; transition: opacity .6s; z-index: 2; }
+  .boot.gone { opacity: 0; pointer-events: none; }
+  .boot div { display: grid; justify-items: center; gap: 12px; font: 600 12px/1 "Segoe UI", sans-serif; letter-spacing: .18em; text-transform: uppercase; }
+  .boot img { width: 74px; height: 74px; filter: drop-shadow(0 6px 18px rgba(0,0,0,.6)); }
+  .bar { width: 160px; height: 3px; border-radius: 3px; background: #1d2128; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 40%; background: linear-gradient(90deg, transparent, #38d9a9, transparent); animation: load 1.2s infinite; }
+  @keyframes load { from { transform: translateX(-100%) } to { transform: translateX(260%) } }
+
+  .chin { position: absolute; left: 70px; right: 70px; bottom: 9px; height: 16px; display: flex; align-items: center; justify-content: center; }
+  .plate { padding: 3px 12px; border-radius: 5px; background: linear-gradient(180deg, #2b2e33, #1b1d20); box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 1px 0 #0c0d0f; font: 800 8.5px/1 "Segoe UI", sans-serif; letter-spacing: .3em; color: #8b9099; display: flex; align-items: center; gap: 7px; }
+  .plate img { width: 11px; height: 11px; }
+
+  /* ---------- hinge + keyboard deck ---------- */
+  .hinge { height: 10px; margin: 0 16%; background: linear-gradient(180deg, #0f1012, #26292d 45%, #0f1012); border-radius: 0 0 6px 6px; box-shadow: 0 3px 6px rgba(0,0,0,.5); position: relative; z-index: 1; }
+  .deck { position: relative; height: 13%; min-height: 46px; max-height: 110px; margin: -2px -1%; clip-path: polygon(3% 0, 97% 0, 100% 100%, 0 100%);
+    background: linear-gradient(180deg, #24272b, #1a1c1f 70%, #101113); border-radius: 0 0 16px 16px; box-shadow: inset 0 2px 0 rgba(255,255,255,.05); }
+  .keys { position: absolute; left: 9%; right: 9%; top: 9%; height: 58%; display: grid; grid-template-rows: repeat(4, 1fr); gap: 3px; transform: perspective(380px) rotateX(38deg); transform-origin: top; }
+  .row { display: flex; gap: 3px; }
+  .key { flex: 1; border-radius: 3px; background: linear-gradient(180deg, #2c2f34, #15171a); box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 1px 0 #070809; }
+  .key.w15 { flex: 1.5 } .key.w2 { flex: 2.1 } .key.sp { flex: 6.5 }
+  .pad { position: absolute; left: 40%; right: 40%; bottom: 8%; height: 20%; border-radius: 4px; background: #15171a; box-shadow: inset 0 1px 2px rgba(0,0,0,.7), 0 1px 0 rgba(255,255,255,.04); }
+
+  /* ---------- move & resize ---------- */
+  .edit-ui { display: none; }
+  body.edit .wrap { outline: 2px dashed rgba(56,217,169,.75); outline-offset: 4px; border-radius: 24px; }
+  body.edit .lid, body.edit .deck, body.edit .hinge { -webkit-app-region: drag; cursor: move; }
+  body.edit .screen, body.edit .edit-ui, body.edit .grip { -webkit-app-region: no-drag; }
+  body.edit .edit-ui { display: flex; position: absolute; top: 2px; left: 50%; transform: translateX(-50%); z-index: 5; gap: 6px; align-items: center; padding: 4px 6px 4px 12px; border-radius: 99px; background: rgba(13,15,17,.92); border: 1px solid rgba(56,217,169,.5); color: #cfd4da; font: 600 11.5px/1 "Segoe UI", sans-serif; box-shadow: 0 6px 18px rgba(0,0,0,.5); }
+  .edit-ui button { border: 0; border-radius: 99px; padding: 5px 10px; background: #23272c; color: #e9ecef; font: 700 11px/1 "Segoe UI", sans-serif; cursor: pointer; }
+  .edit-ui button:hover { background: #2f343a; }
+  .grip { display: none; position: absolute; right: 2px; bottom: 2px; width: 24px; height: 24px; z-index: 6; cursor: nwse-resize; border-radius: 6px; background: rgba(56,217,169,.9); }
+  .grip::after { content: ''; position: absolute; inset: 6px; background: linear-gradient(135deg, transparent 45%, #08130f 45% 55%, transparent 55% 70%, #08130f 70% 80%, transparent 80%); }
+  body.edit .grip { display: block; }
+</style></head>
+<body>
+  <div class="wrap">
+    <div class="lid">
+      <i class="bump tl"></i><i class="bump tr"></i><i class="bump bl"></i><i class="bump br"></i>
+      <i class="screw" style="top:12px;left:12px"></i><i class="screw" style="top:12px;right:12px"></i><i class="screw" style="bottom:12px;left:12px"></i><i class="screw" style="bottom:12px;right:12px"></i>
+      <div class="topbar"><span class="label">Mobile Data Terminal</span><i class="cam"></i><span class="leds"><span class="led pwr"><i></i>PWR</span><span class="led net"><i></i>LTE</span><span class="led gps"><i></i>GPS</span></span></div>
+      <div class="screen">
+        <div class="boot" id="boot"><div><img src="icon.png" alt=""><span>Georgia Simulations</span><span class="bar"><i></i></span></div></div>
+        <div class="glare"></div>
+      </div>
+      <div class="chin"><span class="plate"><img src="icon.png" alt="">GEORGIA SIMULATIONS</span></div>
+    </div>
+    <div class="hinge"></div>
+    <div class="deck"><div class="keys" id="keys"></div><div class="pad"></div></div>
+  </div>
+  <div class="edit-ui"><span>Drag the frame to move · corner to resize</span><button id="done">Done</button><button id="hide">Hide</button></div>
+  <div class="grip" id="grip"></div>
+<script>
+  // keyboard
+  const K = (n, cls = '') => `<i class="key ${cls}"></i>`.repeat(n);
+  document.getElementById('keys').innerHTML = [K(14), K(1, 'w15') + K(12) + K(1, 'w15'), K(1, 'w2') + K(11) + K(1, 'w2'), K(1, 'w15') + K(3) + K(1, 'sp') + K(3) + K(1, 'w15')].map(r => `<div class="row">${r}</div>`).join('');
+
+  const screen = document.querySelector('.screen');
+  let wv = null;
+  function fit() { if (!wv) return; const z = Math.max(0.45, Math.min(1.1, screen.clientWidth / 1280)); try { wv.setZoomFactor(z); } catch (e) {} }
+  function boot(hash) {
+    if (wv) return;
+    wv = document.createElement('webview');
+    wv.setAttribute('partition', 'persist:gs');
+    wv.setAttribute('src', 'https://georgiasimulations.xyz/cad?frame=1' + (hash || '#/'));
+    wv.addEventListener('dom-ready', fit);
+    let failed = false;
+    wv.addEventListener('did-fail-load', (e) => { if (e.isMainFrame === false || e.errorCode === -3) return; failed = true; const bt = document.getElementById('boot'); bt.classList.remove('gone'); bt.querySelector('span').textContent = 'Reconnecting…'; setTimeout(() => { failed = false; try { wv.reload(); } catch (err) {} }, 5000); });
+    wv.addEventListener('did-finish-load', () => { if (failed) return; const bt = document.getElementById('boot'); bt.querySelector('span').textContent = 'Georgia Simulations'; setTimeout(() => bt.classList.add('gone'), 300); });
+    wv.addEventListener('did-navigate-in-page', (e) => { try { gsOverlay.saveHash(new URL(e.url).hash); } catch (err) {} });
+    screen.insertBefore(wv, screen.firstChild);
+  }
+  new ResizeObserver(fit).observe(screen);
+
+  gsOverlay.onMode(m => { document.body.classList.toggle('edit', !!m.edit); boot(m.hash); });
+  gsOverlay.ready();
+  setTimeout(() => boot(''), 1500); // in case the first message was missed
+
+  document.getElementById('hide').onclick = () => gsOverlay.hide();
+  document.getElementById('done').onclick = () => gsOverlay.done();
+
+  // corner resize
+  const grip = document.getElementById('grip');
+  grip.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); grip.setPointerCapture(e.pointerId);
+    const sx = e.screenX, sy = e.screenY, sw = innerWidth, sh = innerHeight; let raf = 0;
+    grip.onpointermove = (ev) => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => gsOverlay.resize(sw + ev.screenX - sx, sh + ev.screenY - sy)); };
+    grip.onpointerup = () => { grip.onpointermove = null; grip.onpointerup = null; };
+  });
+</script>
+</body></html>

@@ -1,12 +1,13 @@
 // Georgia Simulations desktop app: the CAD in its own window + push-to-talk that works while Roblox is focused.
-const { app, BrowserWindow, Tray, Menu, ipcMain, session, shell, screen, nativeImage, dialog } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, session, shell, screen, nativeImage, dialog, globalShortcut } = require('electron');
 const path = require('path');
+const fs = require('fs');
 
 const CAD = 'https://georgiasimulations.xyz';
 const ALLOWED = [/^https:\/\/georgiasimulations\.xyz(\/|$)/, /^https:\/\/(www\.|ptb\.|canary\.)?discord\.com\//, /^https:\/\/(apis|authorize|www|auth)\.roblox\.com\//, /^https:\/\/georgia-cad-production\.up\.railway\.app(\/|$)/];
 const allowed = (url) => ALLOWED.some(r => r.test(url));
 
-let win = null, overlay = null, tray = null, quitting = false;
+let win = null, overlay = null, tray = null, quitting = false, lastRadio = null;
 let binding = 'Mouse4', pttHeld = false;
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
@@ -78,25 +79,154 @@ function createOverlay() {
   overlay.loadFile(path.join(__dirname, 'overlay.html'));
 }
 function showOverlay(state) {
+  lastRadio = state;
+  if (OVW.radio && !OVW.radio.isDestroyed()) OVW.radio.webContents.send('ov:state', state);
   if (!overlay || overlay.isDestroyed()) return;
-  if (!state || state.mode === 'idle') { overlay.hideInactive ? overlay.hide() : overlay.hide(); return; }
+  // the small TX/RX pill is only used when the handheld radio overlay is off
+  if (!state || state.mode === 'idle' || OVS.radio.on) { overlay.hide(); return; }
   overlay.webContents.executeJavaScript(`window.set(${JSON.stringify(state)})`).catch(() => {});
   if (!overlay.isVisible()) overlay.showInactive();
+}
+
+/* ---------------- streamer overlays: the CAD on a laptop + a handheld radio ----------------
+   Both are transparent, always-on-top windows. "Move & resize" (edit) mode makes them draggable and usable;
+   otherwise they're click-through so they never get in the way of the game. Positions are remembered. */
+const RADIO_W = 236, RADIO_H = 640;
+const OVW = { cad: null, radio: null };
+const ovFile = () => path.join(app.getPath('userData'), 'overlays.json');
+function ovDefaults() {
+  const wa = screen.getPrimaryDisplay().workArea;
+  return {
+    edit: false,
+    cad: { on: false, opacity: 1, hash: '', bounds: { width: 980, height: 720, x: wa.x + wa.width - 1000, y: wa.y + wa.height - 740 } },
+    radio: { on: false, opacity: 1, scale: 0.9, bounds: { x: wa.x + 30, y: wa.y + wa.height - Math.round(RADIO_H * 0.9) - 20 } },
+  };
+}
+function ovLoad() {
+  const d = ovDefaults();
+  try { const j = JSON.parse(fs.readFileSync(ovFile(), 'utf8')); return { ...d, edit: false, cad: { ...d.cad, ...j.cad, on: !!(j.cad && j.cad.on) }, radio: { ...d.radio, ...j.radio, on: !!(j.radio && j.radio.on) } }; }
+  catch { return d; }
+}
+let OVS = { edit: false, cad: { on: false }, radio: { on: false } };
+let ovSaveT = null;
+const ovSave = () => { clearTimeout(ovSaveT); ovSaveT = setTimeout(() => fs.writeFile(ovFile(), JSON.stringify(OVS), () => {}), 400); };
+const ovPublic = () => ({ edit: OVS.edit, cad: { on: OVS.cad.on, opacity: OVS.cad.opacity }, radio: { on: OVS.radio.on, opacity: OVS.radio.opacity, scale: OVS.radio.scale } });
+function ovBroadcast() {
+  if (win && !win.isDestroyed()) win.webContents.send('gs:overlays', ovPublic());
+  buildTrayMenu();
+}
+/** Keep a window on a screen that still exists (monitors get unplugged). */
+function onScreen(b, w, h) {
+  const ok = screen.getAllDisplays().some(d => { const a = d.workArea; return b.x + 60 > a.x && b.y + 30 > a.y && b.x < a.x + a.width - 60 && b.y < a.y + a.height - 30; });
+  return ok ? b : null;
+}
+function ovMode(kind) {
+  const w = OVW[kind]; if (!w || w.isDestroyed()) return;
+  w.setIgnoreMouseEvents(!OVS.edit);
+  w.setFocusable(!!OVS.edit);
+  w.setOpacity(Math.min(1, Math.max(0.3, OVS[kind].opacity || 1)));
+  if (kind === 'radio') w.webContents.setZoomFactor(OVS.radio.scale);
+  w.webContents.send('ov:mode', { edit: OVS.edit, opacity: OVS[kind].opacity, scale: OVS[kind].scale, hash: OVS.cad.hash });
+}
+function ovCreate(kind) {
+  if (OVW[kind] && !OVW[kind].isDestroyed()) return OVW[kind];
+  const d = ovDefaults();
+  let b;
+  if (kind === 'cad') b = onScreen(OVS.cad.bounds) || d.cad.bounds;
+  else { const s = OVS.radio.scale; const pos = onScreen(OVS.radio.bounds) || d.radio.bounds; b = { x: pos.x, y: pos.y, width: Math.round(RADIO_W * s), height: Math.round(RADIO_H * s) }; }
+  const w = new BrowserWindow({
+    ...b, frame: false, transparent: true, resizable: false, maximizable: false, minimizable: false, fullscreenable: false,
+    alwaysOnTop: true, skipTaskbar: true, hasShadow: false, show: false, focusable: false, title: kind === 'cad' ? 'Georgia Simulations · CAD overlay' : 'Georgia Simulations · Radio overlay',
+    webPreferences: { preload: path.join(__dirname, 'ovpreload.js'), contextIsolation: true, sandbox: true, webviewTag: kind === 'cad', backgroundThrottling: false },
+  });
+  w.setAlwaysOnTop(true, 'screen-saver');
+  w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  if (kind === 'cad') {
+    // the laptop's screen is a <webview> showing the CAD in display mode, signed in with the same session
+    w.webContents.on('will-attach-webview', (e, wp, params) => {
+      delete wp.preload; wp.nodeIntegration = false; wp.contextIsolation = true; wp.sandbox = true;
+      if (!/^https:\/\/georgiasimulations\.xyz\//.test(params.src || '') || params.partition !== 'persist:gs') e.preventDefault();
+    });
+  }
+  w.loadFile(path.join(__dirname, kind === 'cad' ? 'mdt.html' : 'radio.html'));
+  w.once('ready-to-show', () => { ovMode(kind); w.showInactive(); if (kind === 'radio' && lastRadio) w.webContents.send('ov:state', lastRadio); });
+  const remember = () => { if (w.isDestroyed()) return; const nb = w.getBounds(); if (kind === 'cad') OVS.cad.bounds = nb; else OVS.radio.bounds = { x: nb.x, y: nb.y }; ovSave(); };
+  w.on('moved', remember); w.on('resized', remember);
+  w.on('closed', () => { OVW[kind] = null; });
+  OVW[kind] = w;
+  return w;
+}
+function ovToggle(kind, on = !OVS[kind].on) {
+  OVS[kind].on = on;
+  if (on) ovCreate(kind); else if (OVW[kind] && !OVW[kind].isDestroyed()) OVW[kind].close();
+  if (kind === 'radio' && overlay && !overlay.isDestroyed() && on) overlay.hide();
+  ovSave(); ovBroadcast();
+}
+function ovEdit(on = !OVS.edit) {
+  OVS.edit = on; ovMode('cad'); ovMode('radio');
+  const target = OVW.cad && !OVW.cad.isDestroyed() ? OVW.cad : OVW.radio;
+  if (on && target && !target.isDestroyed()) target.focus();
+  ovBroadcast();
+}
+function ovSet(patch = {}) {
+  if (patch.reset) { const d = ovDefaults(); OVS.cad.bounds = d.cad.bounds; OVS.radio.bounds = d.radio.bounds; OVS.radio.scale = d.radio.scale;
+    for (const k of ['cad', 'radio']) if (OVW[k] && !OVW[k].isDestroyed()) { OVW[k].close(); OVW[k] = null; if (OVS[k].on) setTimeout(() => ovCreate(k), 150); } }
+  if (typeof patch.edit === 'boolean') ovEdit(patch.edit);
+  for (const k of ['cad', 'radio']) {
+    const p = patch[k]; if (!p) continue;
+    if (typeof p.opacity === 'number') { OVS[k].opacity = Math.min(1, Math.max(0.3, p.opacity)); ovMode(k); }
+    if (k === 'radio' && typeof p.scale === 'number') { OVS.radio.scale = Math.min(1.8, Math.max(0.5, p.scale)); const w = OVW.radio; if (w && !w.isDestroyed()) { w.setSize(Math.round(RADIO_W * OVS.radio.scale), Math.round(RADIO_H * OVS.radio.scale)); ovMode('radio'); } }
+    if (typeof p.on === 'boolean' && p.on !== OVS[k].on) ovToggle(k, p.on);
+  }
+  ovSave(); ovBroadcast();
+}
+ipcMain.handle('gs:ov:get', () => ovPublic());
+ipcMain.on('gs:ov:set', (_e, patch) => ovSet(patch && typeof patch === 'object' ? patch : {}));
+ipcMain.on('ov:resize', (e, { w, h }) => {
+  const bw = BrowserWindow.fromWebContents(e.sender); if (!bw || !OVS.edit) return;
+  if (bw === OVW.cad) { bw.setSize(Math.max(560, Math.min(2600, w)), Math.max(420, Math.min(1600, h))); }
+  else if (bw === OVW.radio) { OVS.radio.scale = Math.min(1.8, Math.max(0.5, h / RADIO_H)); bw.setSize(Math.round(RADIO_W * OVS.radio.scale), Math.round(RADIO_H * OVS.radio.scale)); ovMode('radio'); ovBroadcast(); }
+  ovSave();
+});
+ipcMain.on('ov:done', () => ovEdit(false));
+ipcMain.on('ov:hide', (e) => { const bw = BrowserWindow.fromWebContents(e.sender); for (const k of ['cad', 'radio']) if (bw === OVW[k]) ovToggle(k, false); });
+ipcMain.on('ov:hash', (e, hash) => { if (BrowserWindow.fromWebContents(e.sender) === OVW.cad && /^#\/[\w/-]*$/.test(hash)) { OVS.cad.hash = hash; ovSave(); } });
+ipcMain.on('ov:ready', (e) => { const bw = BrowserWindow.fromWebContents(e.sender); for (const k of ['cad', 'radio']) if (bw === OVW[k]) ovMode(k); });
+
+const KEYS = { cad: 'CommandOrControl+Shift+F8', radio: 'CommandOrControl+Shift+F9', edit: 'CommandOrControl+Shift+F10' };
+function registerKeys() {
+  try {
+    globalShortcut.register(KEYS.cad, () => ovToggle('cad'));
+    globalShortcut.register(KEYS.radio, () => ovToggle('radio'));
+    globalShortcut.register(KEYS.edit, () => ovEdit());
+  } catch (e) { console.error('shortcuts failed', e); }
 }
 
 function createTray() {
   tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'tray.png')));
   tray.setToolTip('Georgia Simulations');
+  buildTrayMenu();
+  tray.on('click', () => { win.show(); win.focus(); });
+}
+function buildTrayMenu() {
+  if (!tray || tray.isDestroyed()) return;
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Open Georgia Simulations', click: () => { win.show(); win.focus(); } },
     { label: 'Reload', click: () => win.reload() },
+    { type: 'separator' },
+    { label: 'Streamer overlays', submenu: [
+      { label: 'CAD on a laptop', type: 'checkbox', checked: !!OVS.cad.on, accelerator: KEYS.cad, click: () => ovToggle('cad') },
+      { label: 'Handheld radio', type: 'checkbox', checked: !!OVS.radio.on, accelerator: KEYS.radio, click: () => ovToggle('radio') },
+      { label: 'Move & resize', type: 'checkbox', checked: !!OVS.edit, accelerator: KEYS.edit, click: () => ovEdit() },
+      { type: 'separator' },
+      { label: 'Reset positions', click: () => ovSet({ reset: true }) },
+    ] },
     { type: 'separator' },
     { label: 'Start with Windows', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: (m) => app.setLoginItemSettings({ openAtLogin: m.checked }) },
     { label: `Version ${app.getVersion()}`, enabled: false },
     { type: 'separator' },
     { label: 'Quit', click: () => { quitting = true; app.quit(); } },
   ]));
-  tray.on('click', () => { win.show(); win.focus(); });
 }
 
 /* ---------------- talking to the CAD page ---------------- */
@@ -119,8 +249,16 @@ function checkUpdates() {
 }
 
 app.whenReady().then(() => {
-  createWindow(); createOverlay(); createTray(); startHook();
+  OVS = ovLoad();
+  createWindow(); createOverlay(); createTray(); startHook(); registerKeys();
+  for (const k of ['cad', 'radio']) if (OVS[k].on) setTimeout(() => ovCreate(k), 1200); // overlays that were on last time
+  // the laptop overlay's webview: same rules as the main window (no popups, only our sites)
+  app.on('web-contents-created', (_e, wc) => {
+    if (wc.getType() !== 'webview') return;
+    wc.setWindowOpenHandler(({ url }) => { if (!allowed(url)) shell.openExternal(url); return { action: 'deny' }; });
+    wc.on('will-navigate', (ev, url) => { if (!allowed(url)) { ev.preventDefault(); shell.openExternal(url); } });
+  });
   if (app.isPackaged) checkUpdates();
 });
-app.on('before-quit', () => { quitting = true; try { hook && hook.uIOhook.stop(); } catch { } });
+app.on('before-quit', () => { quitting = true; try { hook && hook.uIOhook.stop(); } catch { } try { globalShortcut.unregisterAll(); } catch { } });
 app.on('window-all-closed', () => {});
