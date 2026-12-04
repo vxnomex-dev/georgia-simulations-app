@@ -115,6 +115,55 @@ function showOverlay(state) {
   if (!overlay.isVisible()) overlay.showInactive();
 }
 
+/* ---------------- notifications: toasts at the top right while you play ---------------- */
+let ntWin = null;
+function notifyWindow() {
+  if (ntWin && !ntWin.isDestroyed()) return ntWin;
+  const a = screen.getPrimaryDisplay().workArea;
+  ntWin = new BrowserWindow({ width: 380, height: 440, x: a.x + a.width - 384, y: a.y + 6, frame: false, transparent: true, resizable: false, movable: false, alwaysOnTop: true, skipTaskbar: true, focusable: false, show: false, hasShadow: false,
+    webPreferences: { preload: path.join(__dirname, 'ntpreload.js'), contextIsolation: true, sandbox: true } });
+  ntWin.setAlwaysOnTop(true, 'screen-saver'); ntWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  ntWin.setIgnoreMouseEvents(true, { forward: true });
+  ntWin.loadFile(path.join(__dirname, 'notify.html'));
+  ntWin.on('closed', () => { ntWin = null; });
+  return ntWin;
+}
+function notify(n) {
+  if (win && win.isFocused()) return; // the CAD window shows its own banner
+  if (phoneWin && !phoneWin.isDestroyed() && phoneWin.isVisible() && phoneWin.isFocused()) return;
+  const w = notifyWindow();
+  const go = () => { w.webContents.send('nt:add', n); if (!w.isVisible()) w.showInactive(); };
+  if (w.webContents.isLoading()) w.webContents.once('did-finish-load', go); else go();
+}
+ipcMain.on('gs:notify', (_e, n) => notify(n));
+ipcMain.on('nt:hover', (_e, on) => { if (ntWin && !ntWin.isDestroyed()) ntWin.setIgnoreMouseEvents(!on, { forward: true }); });
+ipcMain.on('nt:empty', () => { if (ntWin && !ntWin.isDestroyed()) { ntWin.hide(); ntWin.setIgnoreMouseEvents(true, { forward: true }); } });
+ipcMain.on('nt:open', () => phoneToggle(true));
+
+/* ---------------- the phone overlay: the civilian phone over the game (Ctrl+Shift+F7) ---------------- */
+let phoneWin = null;
+function phoneToggle(on) {
+  const visible = phoneWin && !phoneWin.isDestroyed() && phoneWin.isVisible();
+  if (on === undefined) on = !visible;
+  if (!on) { if (phoneWin && !phoneWin.isDestroyed()) phoneWin.hide(); OVS.phone = { ...(OVS.phone || {}), on: false }; ovSave(); ovBroadcast(); return; }
+  if (!phoneWin || phoneWin.isDestroyed()) {
+    const a = screen.getPrimaryDisplay().workArea, saved = OVS.phone && OVS.phone.bounds && onScreen(OVS.phone.bounds);
+    const h = Math.min(820, a.height - 40), w = Math.round(h * 0.5);
+    phoneWin = new BrowserWindow({ ...(saved || { x: a.x + a.width - w - 30, y: a.y + a.height - h - 20 }), width: w, height: h, frame: false, transparent: true, resizable: false, maximizable: false, minimizable: false, fullscreenable: false,
+      alwaysOnTop: true, skipTaskbar: true, hasShadow: false, show: false, title: 'Georgia Simulations · Phone',
+      webPreferences: { partition: 'persist:gs', contextIsolation: true, sandbox: true, backgroundThrottling: false } });
+    phoneWin.setAlwaysOnTop(true, 'screen-saver'); phoneWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    phoneWin.loadURL(CAD + '/cad?frame=1&phone=1#/phone');
+    phoneWin.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
+    phoneWin.webContents.on('will-navigate', (e, url) => { if (!allowed(url)) { e.preventDefault(); shell.openExternal(url); } });
+    phoneWin.on('moved', () => { OVS.phone = { ...(OVS.phone || {}), bounds: phoneWin.getBounds() }; ovSave(); });
+    phoneWin.on('closed', () => { phoneWin = null; });
+    phoneWin.once('ready-to-show', () => { phoneWin.show(); phoneWin.focus(); });
+  } else { phoneWin.show(); phoneWin.focus(); }
+  OVS.phone = { ...(OVS.phone || {}), on: true }; ovSave(); ovBroadcast();
+}
+ipcMain.on('gs:phone', (_e, on) => phoneToggle(typeof on === 'boolean' ? on : undefined));
+
 /* ---------------- streamer overlays: the CAD on a laptop + a handheld radio ----------------
    Both are transparent, always-on-top windows. "Move & resize" (edit) mode makes them draggable and usable;
    otherwise they're click-through so they never get in the way of the game. Positions are remembered. */
@@ -135,7 +184,7 @@ function ovLoad() {
     const j = JSON.parse(fs.readFileSync(ovFile(), 'utf8'));
     const cad = { ...d.cad, ...j.cad, on: !!(j.cad && j.cad.on) }, radio = { ...d.radio, ...j.radio, on: !!(j.radio && j.radio.on) };
     if (j.v !== OV_VERSION) { cad.bounds = d.cad.bounds; radio.bounds = d.radio.bounds; radio.scale = d.radio.scale; } // 1.1.0 started them too big
-    return { ...d, edit: false, cad, radio };
+    return { ...d, edit: false, cad, radio, phone: { on: false, bounds: j.phone && j.phone.bounds } };
   }
   catch { return d; }
 }
@@ -145,7 +194,7 @@ let ovSaveT = null;
 const ovSave = () => { clearTimeout(ovSaveT); ovSaveT = setTimeout(() => fs.writeFile(ovFile(), JSON.stringify({ ...OVS, v: OV_VERSION }), () => {}), 400); };
 // the laptop is interactive (click and type on it) unless the person made it display-only
 const ovUse = () => OVS.cad.interactive !== false;
-const ovPublic = () => ({ allowed: ovAllowed, edit: OVS.edit, cad: { on: OVS.cad.on, opacity: OVS.cad.opacity, interactive: ovUse() }, radio: { on: OVS.radio.on, opacity: OVS.radio.opacity, scale: OVS.radio.scale } });
+const ovPublic = () => ({ allowed: ovAllowed, edit: OVS.edit, cad: { on: OVS.cad.on, opacity: OVS.cad.opacity, interactive: ovUse() }, radio: { on: OVS.radio.on, opacity: OVS.radio.opacity, scale: OVS.radio.scale }, phone: { on: !!(phoneWin && !phoneWin.isDestroyed() && phoneWin.isVisible()) } });
 function ovBroadcast() {
   if (win && !win.isDestroyed()) win.webContents.send('gs:overlays', ovPublic());
   buildTrayMenu();
@@ -278,7 +327,7 @@ ipcMain.on('ov:hide', (e) => { const bw = BrowserWindow.fromWebContents(e.sender
 ipcMain.on('ov:hash', (e, hash) => { if (BrowserWindow.fromWebContents(e.sender) === OVW.cad && /^#\/[\w/-]*$/.test(hash)) { OVS.cad.hash = hash; ovSave(); } });
 ipcMain.on('ov:ready', (e) => { const bw = BrowserWindow.fromWebContents(e.sender); for (const k of ['cad', 'radio']) if (bw === OVW[k]) ovMode(k); });
 
-const KEYS = { cad: 'CommandOrControl+Shift+F8', radio: 'CommandOrControl+Shift+F9', edit: 'CommandOrControl+Shift+F10', use: 'CommandOrControl+Shift+F11' };
+const KEYS = { phone: 'CommandOrControl+Shift+F7', cad: 'CommandOrControl+Shift+F8', radio: 'CommandOrControl+Shift+F9', edit: 'CommandOrControl+Shift+F10', use: 'CommandOrControl+Shift+F11' };
 function ovUseToggle() { OVS.cad.interactive = !ovUse(); ovMode('cad'); ovSave(); ovBroadcast(); }
 function registerKeys() {
   try {
@@ -286,6 +335,7 @@ function registerKeys() {
     globalShortcut.register(KEYS.radio, () => ovToggle('radio'));
     globalShortcut.register(KEYS.edit, () => ovEdit());
     globalShortcut.register(KEYS.use, () => ovUseToggle());
+    globalShortcut.register(KEYS.phone, () => phoneToggle());
   } catch (e) { console.error('shortcuts failed', e); }
 }
 
@@ -303,6 +353,7 @@ function buildTrayMenu() {
     { label: 'Reload', click: () => win.reload() },
     { label: 'Reset zoom (100%)', click: () => { win.webContents.setZoomFactor(1); win.show(); } },
     { type: 'separator' },
+    { label: 'Phone (civilian)', accelerator: KEYS.phone, click: () => phoneToggle() },
     { label: 'Streamer overlays', submenu: [
       { label: 'CAD on a laptop', type: 'checkbox', checked: !!OVS.cad.on, accelerator: KEYS.cad, click: () => ovToggle('cad') },
       { label: 'Use the laptop (click & type)', type: 'checkbox', checked: ovUse(), accelerator: KEYS.use, click: () => ovUseToggle() },
