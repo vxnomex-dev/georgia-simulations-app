@@ -143,7 +143,9 @@ let OVS = { edit: false, cad: { on: false }, radio: { on: false } };
 let ovAllowed = false; // set by the CAD page: overlays are for the police panel only
 let ovSaveT = null;
 const ovSave = () => { clearTimeout(ovSaveT); ovSaveT = setTimeout(() => fs.writeFile(ovFile(), JSON.stringify({ ...OVS, v: OV_VERSION }), () => {}), 400); };
-const ovPublic = () => ({ allowed: ovAllowed, edit: OVS.edit, cad: { on: OVS.cad.on, opacity: OVS.cad.opacity }, radio: { on: OVS.radio.on, opacity: OVS.radio.opacity, scale: OVS.radio.scale } });
+// the laptop is interactive (click and type on it) unless the person made it display-only
+const ovUse = () => OVS.cad.interactive !== false;
+const ovPublic = () => ({ allowed: ovAllowed, edit: OVS.edit, cad: { on: OVS.cad.on, opacity: OVS.cad.opacity, interactive: ovUse() }, radio: { on: OVS.radio.on, opacity: OVS.radio.opacity, scale: OVS.radio.scale } });
 function ovBroadcast() {
   if (win && !win.isDestroyed()) win.webContents.send('gs:overlays', ovPublic());
   buildTrayMenu();
@@ -155,10 +157,11 @@ function onScreen(b, w, h) {
 }
 function ovMode(kind) {
   const w = OVW[kind]; if (!w || w.isDestroyed()) return;
-  w.setIgnoreMouseEvents(!OVS.edit);
-  w.setFocusable(!!OVS.edit);
+  const live = !!OVS.edit || (kind === 'cad' && ovUse());
+  w.setIgnoreMouseEvents(!live);
+  w.setFocusable(live);
   w.setOpacity(Math.min(1, Math.max(0.3, OVS[kind].opacity || 1)));
-  w.webContents.send('ov:mode', { edit: OVS.edit, opacity: OVS[kind].opacity, scale: OVS[kind].scale, hash: OVS.cad.hash });
+  w.webContents.send('ov:mode', { edit: OVS.edit, interactive: kind === 'cad' && ovUse(), opacity: OVS[kind].opacity, scale: OVS[kind].scale, hash: OVS.cad.hash });
 }
 // The laptop's CAD runs in its own session (with the sign-in copied over). Zoom in Chromium is per site *and* session,
 // so scaling the laptop's screen can no longer zoom the main CAD window.
@@ -185,7 +188,6 @@ function ovCreate(kind) {
     webPreferences: { preload: path.join(__dirname, 'ovpreload.js'), contextIsolation: true, sandbox: true, webviewTag: kind === 'cad', backgroundThrottling: false },
   });
   w.setAlwaysOnTop(true, 'screen-saver');
-  if (MAC) w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   if (kind === 'cad') {
     // the laptop's screen is a <webview> showing the CAD in display mode, signed in with the same session
@@ -229,6 +231,7 @@ function ovSet(patch = {}) {
   if (typeof patch.edit === 'boolean') ovEdit(patch.edit);
   for (const k of ['cad', 'radio']) {
     const p = patch[k]; if (!p) continue;
+    if (k === 'cad' && typeof p.interactive === 'boolean') { OVS.cad.interactive = p.interactive; ovMode('cad'); }
     if (typeof p.opacity === 'number') { OVS[k].opacity = Math.min(1, Math.max(0.3, p.opacity)); ovMode(k); }
     if (k === 'radio' && typeof p.scale === 'number') { OVS.radio.scale = Math.min(1.8, Math.max(0.5, p.scale)); const w = OVW.radio; if (w && !w.isDestroyed()) { w.setResizable(true); w.setSize(Math.round(RADIO_W * OVS.radio.scale), Math.round(RADIO_H * OVS.radio.scale)); w.setResizable(false); ovMode('radio'); } }
     if (typeof p.on === 'boolean' && p.on !== OVS[k].on) ovToggle(k, p.on);
@@ -275,12 +278,14 @@ ipcMain.on('ov:hide', (e) => { const bw = BrowserWindow.fromWebContents(e.sender
 ipcMain.on('ov:hash', (e, hash) => { if (BrowserWindow.fromWebContents(e.sender) === OVW.cad && /^#\/[\w/-]*$/.test(hash)) { OVS.cad.hash = hash; ovSave(); } });
 ipcMain.on('ov:ready', (e) => { const bw = BrowserWindow.fromWebContents(e.sender); for (const k of ['cad', 'radio']) if (bw === OVW[k]) ovMode(k); });
 
-const KEYS = { cad: 'CommandOrControl+Shift+F8', radio: 'CommandOrControl+Shift+F9', edit: 'CommandOrControl+Shift+F10' };
+const KEYS = { cad: 'CommandOrControl+Shift+F8', radio: 'CommandOrControl+Shift+F9', edit: 'CommandOrControl+Shift+F10', use: 'CommandOrControl+Shift+F11' };
+function ovUseToggle() { OVS.cad.interactive = !ovUse(); ovMode('cad'); ovSave(); ovBroadcast(); }
 function registerKeys() {
   try {
     globalShortcut.register(KEYS.cad, () => ovToggle('cad'));
     globalShortcut.register(KEYS.radio, () => ovToggle('radio'));
     globalShortcut.register(KEYS.edit, () => ovEdit());
+    globalShortcut.register(KEYS.use, () => ovUseToggle());
   } catch (e) { console.error('shortcuts failed', e); }
 }
 
@@ -300,6 +305,7 @@ function buildTrayMenu() {
     { type: 'separator' },
     { label: 'Streamer overlays', submenu: [
       { label: 'CAD on a laptop', type: 'checkbox', checked: !!OVS.cad.on, accelerator: KEYS.cad, click: () => ovToggle('cad') },
+      { label: 'Use the laptop (click & type)', type: 'checkbox', checked: ovUse(), accelerator: KEYS.use, click: () => ovUseToggle() },
       { label: 'Handheld radio', type: 'checkbox', checked: !!OVS.radio.on, accelerator: KEYS.radio, click: () => ovToggle('radio') },
       { label: 'Move & resize', type: 'checkbox', checked: !!OVS.edit, accelerator: KEYS.edit, click: () => ovEdit() },
       { type: 'separator' },

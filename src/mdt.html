@@ -59,6 +59,9 @@
   .key.w15 { flex: 1.5 } .key.w2 { flex: 2.1 } .key.sp { flex: 6.5 }
   .pad { position: absolute; left: 40%; right: 40%; bottom: 8%; height: 20%; border-radius: 4px; background: #15171a; box-shadow: inset 0 1px 2px rgba(0,0,0,.7), 0 1px 0 rgba(255,255,255,.04); }
 
+  /* ---------- interactive: click & type on the laptop ---------- */
+  body.use .screen { cursor: default; }
+  body:not(.use):not(.edit) webview { pointer-events: none; }
   /* ---------- move & resize ---------- */
   .edit-ui { display: none; }
   body.edit .wrap { outline: 2px dashed rgba(56,217,169,.75); outline-offset: 4px; border-radius: 24px; }
@@ -112,7 +115,7 @@
   }
   new ResizeObserver(fit).observe(screen);
 
-  gsOverlay.onMode(m => { document.body.classList.toggle('edit', !!m.edit); boot(m.hash); });
+  gsOverlay.onMode(m => { document.body.classList.toggle('edit', !!m.edit); document.body.classList.toggle('use', !!m.interactive && !m.edit); boot(m.hash); });
   gsOverlay.ready();
   setTimeout(() => boot(''), 1500); // in case the first message was missed
 
