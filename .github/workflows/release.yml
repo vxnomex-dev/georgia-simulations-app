@@ -60,7 +60,8 @@ jobs:
           ls -la dist
           FILES="GeorgiaSimulations-arm64.dmg GeorgiaSimulations-x64.dmg GeorgiaSimulations-arm64.zip GeorgiaSimulations-x64.zip latest-mac.yml"
           (cd dist && gh release upload "$V" $FILES --clobber)
+          # check the public download links (electron-builder sometimes leaves a second, near-empty release with the same tag)
           for f in $FILES; do
-            gh release view "$V" --json assets --jq '.assets[].name' | grep -qx "$f" || { echo "missing $f"; exit 1; }
+            curl -sfL -r 0-0 -o /dev/null "https://github.com/${{ github.repository }}/releases/download/$V/$f" || { echo "missing $f"; exit 1; }
           done
           echo "release $V has the Mac files"
