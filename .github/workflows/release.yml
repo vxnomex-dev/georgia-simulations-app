@@ -1,5 +1,5 @@
 name: Build & release
-# Builds the Windows installer and publishes it as a GitHub release named after package.json's version.
+# Builds the Windows installer and the macOS apps (Apple Silicon + Intel) and publishes them as a GitHub release named after package.json's version.
 # Bump "version" in package.json to ship an update; installed apps pick it up automatically.
 on:
   push:
@@ -37,3 +37,30 @@ jobs:
             gh release view "$V" --json assets --jq '.assets[].name' | grep -qx "$f" || { echo "missing $f"; exit 1; }
           done
           echo "release $V has all files"
+
+  mac:
+    # after Windows, so the release already exists and both jobs don't race to create it
+    needs: windows
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npx electron-builder --mac --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Make sure the Mac downloads and update files are on the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          V="v$(node -p "require('./package.json').version")"
+          ls -la dist
+          FILES="GeorgiaSimulations-arm64.dmg GeorgiaSimulations-x64.dmg GeorgiaSimulations-arm64.zip GeorgiaSimulations-x64.zip latest-mac.yml"
+          (cd dist && gh release upload "$V" $FILES --clobber)
+          for f in $FILES; do
+            gh release view "$V" --json assets --jq '.assets[].name' | grep -qx "$f" || { echo "missing $f"; exit 1; }
+          done
+          echo "release $V has the Mac files"

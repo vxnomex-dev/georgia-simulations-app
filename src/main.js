@@ -1,5 +1,6 @@
 // Georgia Simulations desktop app: the CAD in its own window + push-to-talk that works while Roblox is focused.
-const { app, BrowserWindow, Tray, Menu, ipcMain, session, shell, screen, nativeImage, dialog, globalShortcut } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, session, shell, screen, nativeImage, dialog, globalShortcut, systemPreferences } = require('electron');
+const MAC = process.platform === 'darwin';
 const path = require('path');
 const fs = require('fs');
 
@@ -36,8 +37,22 @@ function ptt(state) {
   if (!win.isFocused()) win.webContents.send('gs:ptt', state ? 'down' : 'up');
   else if (!state) win.webContents.send('gs:ptt', 'up');
 }
+// macOS only lets an app see keys/mouse buttons pressed in other apps (Roblox) with Accessibility permission
+let hookStarted = false, axAsked = false;
 function startHook() {
-  if (!hook) return;
+  if (!hook || hookStarted) return;
+  if (MAC && !systemPreferences.isTrustedAccessibilityClient(false)) {
+    if (!axAsked) {
+      axAsked = true;
+      dialog.showMessageBox(win, { type: 'info', buttons: ['Open System Settings', 'Later'], defaultId: 0, title: 'Push-to-talk in game',
+        message: 'Allow Georgia Simulations to see your push-to-talk key',
+        detail: 'So your radio key works while Roblox is in front, macOS needs you to turn on Georgia Simulations under System Settings → Privacy & Security → Accessibility. Push-to-talk inside this window works without it.' })
+        .then(r => { if (r.response === 0) systemPreferences.isTrustedAccessibilityClient(true); }).catch(() => {});
+    }
+    setTimeout(startHook, 3000); // starts by itself once permission is on
+    return;
+  }
+  hookStarted = true;
   const { uIOhook } = hook;
   uIOhook.on('keydown', e => { if (e.keycode === keycodeFor(binding)) ptt(true); });
   uIOhook.on('keyup', e => { if (e.keycode === keycodeFor(binding)) ptt(false); });
@@ -76,7 +91,7 @@ function createWindow() {
   win.on('blur', () => { if (pttHeld) { /* keep the hold; the hook releases it */ } });
 }
 let tipped = false;
-function trayTip() { if (tipped || !tray) return; tipped = true; try { tray.displayBalloon({ title: 'Still running', content: 'Georgia Simulations keeps running in the tray so your radio works in game. Right-click the tray icon to quit.', iconType: 'info' }); } catch { } }
+function trayTip() { if (tipped || !tray || MAC) return; tipped = true; try { tray.displayBalloon({ title: 'Still running', content: 'Georgia Simulations keeps running in the tray so your radio works in game. Right-click the tray icon to quit.', iconType: 'info' }); } catch { } }
 
 function createOverlay() {
   const { width } = screen.getPrimaryDisplay().workAreaSize;
@@ -86,6 +101,7 @@ function createOverlay() {
     webPreferences: { contextIsolation: true, sandbox: true },
   });
   overlay.setAlwaysOnTop(true, 'screen-saver');
+  if (MAC) overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   overlay.setIgnoreMouseEvents(true);
   overlay.loadFile(path.join(__dirname, 'overlay.html'));
 }
@@ -169,6 +185,7 @@ function ovCreate(kind) {
     webPreferences: { preload: path.join(__dirname, 'ovpreload.js'), contextIsolation: true, sandbox: true, webviewTag: kind === 'cad', backgroundThrottling: false },
   });
   w.setAlwaysOnTop(true, 'screen-saver');
+  if (MAC) w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   if (kind === 'cad') {
     // the laptop's screen is a <webview> showing the CAD in display mode, signed in with the same session
@@ -268,7 +285,8 @@ function registerKeys() {
 }
 
 function createTray() {
-  tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'tray.png')));
+  const img = nativeImage.createFromPath(path.join(__dirname, 'tray.png'));
+  tray = new Tray(MAC ? img.resize({ width: 18, height: 18 }) : img);
   tray.setToolTip('Georgia Simulations');
   buildTrayMenu();
   tray.on('click', () => { win.show(); win.focus(); });
@@ -288,7 +306,7 @@ function buildTrayMenu() {
       { label: 'Reset positions', click: () => ovSet({ reset: true }) },
     ] },
     { type: 'separator' },
-    { label: 'Start with Windows', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: (m) => app.setLoginItemSettings({ openAtLogin: m.checked }) },
+    { label: MAC ? 'Open at login' : 'Start with Windows', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: (m) => app.setLoginItemSettings({ openAtLogin: m.checked }) },
     { label: `Version ${app.getVersion()}`, enabled: false },
     { type: 'separator' },
     { label: 'Quit', click: () => { quitting = true; app.quit(); } },
@@ -304,6 +322,18 @@ ipcMain.handle('gs:info', () => ({ version: app.getVersion(), hook: !!hook }));
 function checkUpdates() {
   try {
     const { autoUpdater } = require('electron-updater');
+    if (MAC) {
+      autoUpdater.autoDownload = false;
+      let told = '';
+      autoUpdater.on('update-available', async (info) => {
+        if (told === info.version) return; told = info.version;
+        const r = await dialog.showMessageBox(win, { type: 'info', buttons: ['Download', 'Later'], defaultId: 0, title: 'Update available', message: `Georgia Simulations ${info.version} is out.`, detail: 'Download it, then drag the new version into Applications to replace this one.' });
+        if (r.response === 0) shell.openExternal(`https://github.com/vxnomex-dev/georgia-simulations-app/releases/latest/download/GeorgiaSimulations-${process.arch === 'arm64' ? 'arm64' : 'x64'}.dmg`);
+      });
+      autoUpdater.checkForUpdates().catch(() => {});
+      setInterval(() => autoUpdater.checkForUpdates().catch(() => {}), 60 * 60e3);
+      return;
+    }
     autoUpdater.autoDownload = true;
     autoUpdater.on('update-downloaded', async (info) => {
       const r = await dialog.showMessageBox(win, { type: 'info', buttons: ['Restart now', 'Later'], defaultId: 0, title: 'Update ready', message: `Georgia Simulations ${info.version} is ready.`, detail: 'Restart the app to finish updating.' });
@@ -316,6 +346,7 @@ function checkUpdates() {
 
 app.whenReady().then(() => {
   OVS = ovLoad();
+  if (MAC) systemPreferences.askForMediaAccess('microphone').catch(() => {});
   createWindow(); createOverlay(); createTray(); startHook(); registerKeys();
   // overlays that were on last time come back once the CAD page confirms police access (gs:ov:set { allowed })
   // the laptop overlay's webview: same rules as the main window (no popups, only our sites)
@@ -328,3 +359,5 @@ app.whenReady().then(() => {
 });
 app.on('before-quit', () => { quitting = true; try { hook && hook.uIOhook.stop(); } catch { } try { globalShortcut.unregisterAll(); } catch { } });
 app.on('window-all-closed', () => {});
+// macOS: clicking the Dock icon brings the window back
+app.on('activate', () => { if (win) { win.show(); win.focus(); } });
