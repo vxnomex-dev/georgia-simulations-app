@@ -105,8 +105,15 @@ function createOverlay() {
   overlay.setIgnoreMouseEvents(true);
   overlay.loadFile(path.join(__dirname, 'overlay.html'));
 }
+let radioCar = false;
+function radioCarSwitch(on) {
+  const w = OVW.radio; if (!w || w.isDestroyed() || on === radioCar) return; radioCar = on;
+  const s = OVS.radio.scale, b = w.getBounds(), W = on ? 330 : RADIO_W, H = on ? 113 : RADIO_H;
+  const nh = Math.round(H * s); w.setResizable(true); w.setBounds({ x: b.x, y: b.y + b.height - nh, width: Math.round(W * s), height: nh }); w.setResizable(false);
+}
 function showOverlay(state) {
   lastRadio = state;
+  radioCarSwitch(!!(state && state.car));
   if (OVW.radio && !OVW.radio.isDestroyed()) OVW.radio.webContents.send('ov:state', state);
   if (!overlay || overlay.isDestroyed()) return;
   // the small TX/RX pill is only used when the handheld radio overlay is off

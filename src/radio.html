@@ -41,6 +41,31 @@
   .rx .led { background: #3bff7a; box-shadow: 0 0 26px 10px rgba(59,255,122,.7); animation: pulse 1s infinite; }
   @keyframes pulse { 50% { opacity: .55 } }
 
+
+
+  /* screen look matches the real radios: dark LCD, white centered text, softkeys along the bottom */
+  .lcd { background: linear-gradient(180deg, #2b2d2f, #1d1f21) !important; color: #f4f6f8; text-align: center; padding-bottom: 0; }
+  .rx .lcd { background: linear-gradient(180deg, #25352b, #17231b) !important; } .tx .lcd { background: linear-gradient(180deg, #4a2325, #2a1214) !important; } .off .lcd { background: #1a1b1c !important; color: #6c7075; }
+  .lcd .st { justify-content: flex-start; opacity: .85; } .lcd .clock { display: none; }
+  .lcd .badge { margin-left: auto; padding: 2px 10px; background: transparent; }
+  .lcd .zone { text-align: center; margin-top: 12px; letter-spacing: .04em; font-size: 28px; opacity: 1; color: #f4f6f8; }
+  .lcd .zone em { background: none; padding: 0; color: inherit; margin-right: 8px; }
+  .lcd .ch { text-align: center; font-size: 34px; margin-top: 6px; letter-spacing: .02em; }
+  .lcd .info { text-align: center; }
+  .lcd .soft { position: absolute; left: 0; right: 0; bottom: 0; height: 64px; display: flex; gap: 4px; padding: 0 4px 4px; }
+  .lcd .soft span { flex: 1; display: grid; place-items: center; background: linear-gradient(180deg, #4a4d51, #34363a); color: #fff; font: 700 26px/1 "Segoe UI", sans-serif; border-radius: 3px 3px 0 0; }
+  .car .lcd .soft { height: 70px; } .car .lcd .soft span { font-size: 36px; }
+  .lcd .info { height: 70px; }
+
+  /* car radio (assets/carradio.png, 2138 x 735, see-through screen x 606-1538, y 163-473): shown while the player is in a vehicle */
+  .car { display: none; position: absolute; left: 0; top: 0; width: 2138px; height: 735px; transform: scale(0.15435); transform-origin: 0 0; filter: drop-shadow(0 -6px 30px rgba(0,0,0,.5)); }
+  body.incar .car { display: block; } body.incar .radio { display: none; }
+  body.incar, body.incar html { width: 330px; height: 113px; }
+  .car .pic { background: url(assets/carradio.png) 0 0 / 2138px 735px no-repeat; }
+  .car .lcd { left: 606px; top: 163px; width: 932px; height: 310px; padding: 20px 34px 0; }
+  .car .st { height: 44px; font-size: 34px; } .car .zone { margin-top: 8px; font-size: 28px; } .car .lcd .ch, .car .ch { margin-top: 8px; font-size: 56px; }
+  .car .info { margin-top: 10px; height: 90px; font-size: 32px; } .car .info b { font-size: 46px; } .car .info small { font-size: 30px; }
+  .car .led { left: 1580px; top: 120px; }
   /* move & resize */
   .tools, .grip { display: none; }
   body.edit .radio { outline: 8px dashed rgba(253,187,0,.85); outline-offset: -8px; -webkit-app-region: drag; cursor: move; }
@@ -53,15 +78,17 @@
 </style></head>
 <body>
   <div class="radio off" id="radio">
-    <div class="lcd">
+    <div class="lcd" id="lcd">
       <div class="st"><span class="bars"><i></i><i></i><i></i><i></i></span><span class="badge" id="badge">—</span><span class="clock" id="clock"></span></div>
       <div class="zone" id="zone">California Simulations</div>
       <div class="ch" id="ch"><span>No channel</span></div>
       <div class="info" id="info"><small>Join a channel in the CAD</small></div>
+      <div class="soft"><span>Scan</span><span>GPS</span><span>SnSel</span></div>
     </div>
     <div class="led"></div>
     <div class="pic"></div>
   </div>
+  <div class="car" id="car"></div>
   <div class="tools"><button id="done">Done</button><button id="hide">Hide</button></div>
   <div class="shield"></div><div class="grip" id="grip"></div>
 <script>
@@ -71,9 +98,19 @@
   let txStart = 0, last = null;
   function clock() { const d = new Date(); $('clock').textContent = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }); }
   setInterval(clock, 5000); clock();
+  // the same screen content moves between the handheld picture and the car radio picture
+  function setCar(on) {
+    if (on === document.body.classList.contains('incar')) return;
+    const lcd = $('lcd'), led = document.querySelector('.led'), pic = document.querySelector('.radio > .pic'), host = on ? $('car') : $('radio');
+    const sf = lcd.querySelector('.soft'); while (sf.children.length > 3) sf.lastChild.remove(); if (on) { const e = document.createElement('span'); sf.append(e); }
+    if (on) { const p = document.createElement('div'); p.className = 'pic'; $('car').append(lcd, led, p); }
+    else { const cp = $('car').querySelector('.pic'); if (cp) cp.remove(); host.append(lcd, led); host.append(document.createElement('div')).className = 'pic'; }
+    document.body.classList.toggle('incar', on); gsOverlay.car && gsOverlay.car(on);
+    $('radio').className = ($('radio').className || 'radio'); $('car').className = 'car ' + ($('radio').className.replace('radio', '').trim());
+  }
   function render() {
     const s = last || {}, on = s.on !== false && !!(s.channel || s.channelName), mode = s.mode === 'tx' ? 'tx' : s.mode === 'rx' ? 'rx' : '';
-    $('radio').className = 'radio ' + (on || mode ? mode : 'off');
+    $('radio').className = 'radio ' + (on || mode ? mode : 'off'); $('car').className = 'car ' + (on || mode ? mode : 'off');
     $('badge').textContent = mode === 'tx' ? 'TX' : mode === 'rx' ? 'RX' : on ? 'STBY' : 'OFF';
     $('zone').innerHTML = on ? `${s.channel ? `<em>${esc(s.channel)}</em> ` : ''}${esc(s.zone || 'Statewide')}` : 'California Simulations';
     $('ch').innerHTML = on ? `<span>${esc(s.channelName || s.channel)}</span>` : '<span>No channel</span>';
@@ -85,7 +122,7 @@
     $('info').innerHTML = info;
   }
   setInterval(() => { const t = document.getElementById('t'); if (t && txStart) t.textContent = ((Date.now() - txStart) / 1000).toFixed(1) + 's'; }, 100);
-  gsOverlay.onState((s) => { if (s && s.mode === 'tx' && !(last && last.mode === 'tx')) txStart = Date.now(); last = s; render(); });
+  gsOverlay.onState((s) => { setCar(!!(s && s.car)); if (s && s.mode === 'tx' && !(last && last.mode === 'tx')) txStart = Date.now(); last = s; render(); });
   gsOverlay.onMode((m) => { document.body.classList.toggle('edit', !!m.edit); if (m.scale) document.documentElement.style.zoom = m.scale; });
   gsOverlay.ready();
   render();
