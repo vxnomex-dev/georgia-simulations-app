@@ -1,4 +1,4 @@
-// Georgia Simulations desktop app: the CAD in its own window + push-to-talk that works while Roblox is focused.
+// California Simulations desktop app: the CAD in its own window + push-to-talk that works while Roblox is focused.
 const { app, BrowserWindow, Tray, Menu, ipcMain, session, shell, screen, nativeImage, dialog, globalShortcut, systemPreferences } = require('electron');
 const MAC = process.platform === 'darwin';
 const path = require('path');
@@ -45,8 +45,8 @@ function startHook() {
     if (!axAsked) {
       axAsked = true;
       dialog.showMessageBox(win, { type: 'info', buttons: ['Open System Settings', 'Later'], defaultId: 0, title: 'Push-to-talk in game',
-        message: 'Allow Georgia Simulations to see your push-to-talk key',
-        detail: 'So your radio key works while Roblox is in front, macOS needs you to turn on Georgia Simulations under System Settings → Privacy & Security → Accessibility. Push-to-talk inside this window works without it.' })
+        message: 'Allow California Simulations to see your push-to-talk key',
+        detail: 'So your radio key works while Roblox is in front, macOS needs you to turn on California Simulations under System Settings → Privacy & Security → Accessibility. Push-to-talk inside this window works without it.' })
         .then(r => { if (r.response === 0) systemPreferences.isTrustedAccessibilityClient(true); }).catch(() => {});
     }
     setTimeout(startHook, 3000); // starts by itself once permission is on
@@ -68,7 +68,7 @@ function createWindow() {
   ses.setPermissionCheckHandler((wc, permission, origin) => ['media', 'notifications'].includes(permission) && /^https:\/\/georgiasimulations\.xyz/.test(origin || ''));
 
   win = new BrowserWindow({
-    width: 1500, height: 900, minWidth: 1000, minHeight: 640, backgroundColor: '#111111', show: false, title: 'Georgia Simulations',
+    width: 1500, height: 900, minWidth: 1000, minHeight: 640, backgroundColor: '#111111', show: false, title: 'California Simulations',
     icon: path.join(__dirname, 'icon.png'), autoHideMenuBar: true,
     webPreferences: { partition: 'persist:gs', preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false },
   });
@@ -91,7 +91,7 @@ function createWindow() {
   win.on('blur', () => { if (pttHeld) { /* keep the hold; the hook releases it */ } });
 }
 let tipped = false;
-function trayTip() { if (tipped || !tray || MAC) return; tipped = true; try { tray.displayBalloon({ title: 'Still running', content: 'Georgia Simulations keeps running in the tray so your radio works in game. Right-click the tray icon to quit.', iconType: 'info' }); } catch { } }
+function trayTip() { if (tipped || !tray || MAC) return; tipped = true; try { tray.displayBalloon({ title: 'Still running', content: 'California Simulations keeps running in the tray so your radio works in game. Right-click the tray icon to quit.', iconType: 'info' }); } catch { } }
 
 function createOverlay() {
   const { width } = screen.getPrimaryDisplay().workAreaSize;
@@ -150,7 +150,7 @@ function phoneToggle(on) {
     const a = screen.getPrimaryDisplay().workArea, saved = OVS.phone && OVS.phone.bounds && onScreen(OVS.phone.bounds);
     const h = Math.min(820, a.height - 40), w = Math.round(h * 0.5);
     phoneWin = new BrowserWindow({ ...(saved || { x: a.x + a.width - w - 30, y: a.y + a.height - h - 20 }), width: w, height: h, frame: false, transparent: true, resizable: false, maximizable: false, minimizable: false, fullscreenable: false,
-      alwaysOnTop: true, skipTaskbar: true, hasShadow: false, show: false, title: 'Georgia Simulations · Phone',
+      alwaysOnTop: true, skipTaskbar: true, hasShadow: false, show: false, title: 'California Simulations · Phone',
       webPreferences: { partition: 'persist:gs', contextIsolation: true, sandbox: true, backgroundThrottling: false } });
     phoneWin.setAlwaysOnTop(true, 'screen-saver'); phoneWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
     phoneWin.loadURL(CAD + '/cad?frame=1&phone=1#/phone');
@@ -167,7 +167,7 @@ ipcMain.on('gs:phone', (_e, on) => phoneToggle(typeof on === 'boolean' ? on : un
 /* ---------------- streamer overlays: the CAD on a laptop + a handheld radio ----------------
    Both are transparent, always-on-top windows. "Move & resize" (edit) mode makes them draggable and usable;
    otherwise they're click-through so they never get in the way of the game. Positions are remembered. */
-const RADIO_W = 236, RADIO_H = 640, OV_VERSION = 2;
+const RADIO_W = 236, RADIO_H = 463, OV_VERSION = 3;
 const OVW = { cad: null, radio: null };
 const ovFile = () => path.join(app.getPath('userData'), 'overlays.json');
 function ovDefaults() {
@@ -175,7 +175,7 @@ function ovDefaults() {
   return {
     v: OV_VERSION, edit: false,
     cad: { on: false, opacity: 1, hash: '', bounds: { width: 720, height: 520, x: wa.x + wa.width - 740, y: wa.y + wa.height - 540 } },
-    radio: { on: false, opacity: 1, scale: 0.62, bounds: { x: wa.x + 30, y: wa.y + wa.height - Math.round(RADIO_H * 0.62) - 20 } },
+    radio: { on: false, opacity: 1, scale: 0.62, bounds: { x: wa.x + 30, y: wa.y + wa.height - Math.round(RADIO_H * 0.62) } },
   };
 }
 function ovLoad() {
@@ -233,7 +233,7 @@ function ovCreate(kind) {
   else { const s = OVS.radio.scale; const pos = onScreen(OVS.radio.bounds) || d.radio.bounds; b = { x: pos.x, y: pos.y, width: Math.round(RADIO_W * s), height: Math.round(RADIO_H * s) }; }
   const w = new BrowserWindow({
     ...b, frame: false, transparent: true, resizable: false, maximizable: false, minimizable: false, fullscreenable: false,
-    alwaysOnTop: true, skipTaskbar: true, hasShadow: false, show: false, focusable: false, title: kind === 'cad' ? 'Georgia Simulations · CAD overlay' : 'Georgia Simulations · Radio overlay',
+    alwaysOnTop: true, skipTaskbar: true, hasShadow: false, show: false, focusable: false, title: kind === 'cad' ? 'California Simulations · CAD overlay' : 'California Simulations · Radio overlay',
     webPreferences: { preload: path.join(__dirname, 'ovpreload.js'), contextIsolation: true, sandbox: true, webviewTag: kind === 'cad', backgroundThrottling: false },
   });
   w.setAlwaysOnTop(true, 'screen-saver');
@@ -342,14 +342,14 @@ function registerKeys() {
 function createTray() {
   const img = nativeImage.createFromPath(path.join(__dirname, 'tray.png'));
   tray = new Tray(MAC ? img.resize({ width: 18, height: 18 }) : img);
-  tray.setToolTip('Georgia Simulations');
+  tray.setToolTip('California Simulations');
   buildTrayMenu();
   tray.on('click', () => { win.show(); win.focus(); });
 }
 function buildTrayMenu() {
   if (!tray || tray.isDestroyed()) return;
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Open Georgia Simulations', click: () => { win.show(); win.focus(); } },
+    { label: 'Open California Simulations', click: () => { win.show(); win.focus(); } },
     { label: 'Reload', click: () => win.reload() },
     { label: 'Reset zoom (100%)', click: () => { win.webContents.setZoomFactor(1); win.show(); } },
     { type: 'separator' },
@@ -384,8 +384,8 @@ function checkUpdates() {
       let told = '';
       autoUpdater.on('update-available', async (info) => {
         if (told === info.version) return; told = info.version;
-        const r = await dialog.showMessageBox(win, { type: 'info', buttons: ['Download', 'Later'], defaultId: 0, title: 'Update available', message: `Georgia Simulations ${info.version} is out.`, detail: 'Download it, then drag the new version into Applications to replace this one.' });
-        if (r.response === 0) shell.openExternal(`https://github.com/vxnomex-dev/georgia-simulations-app/releases/latest/download/GeorgiaSimulations-${process.arch === 'arm64' ? 'arm64' : 'x64'}.dmg`);
+        const r = await dialog.showMessageBox(win, { type: 'info', buttons: ['Download', 'Later'], defaultId: 0, title: 'Update available', message: `California Simulations ${info.version} is out.`, detail: 'Download it, then drag the new version into Applications to replace this one.' });
+        if (r.response === 0) shell.openExternal(`https://github.com/vxnomex-dev/georgia-simulations-app/releases/latest/download/CaliforniaSimulations-${process.arch === 'arm64' ? 'arm64' : 'x64'}.dmg`);
       });
       autoUpdater.checkForUpdates().catch(() => {});
       setInterval(() => autoUpdater.checkForUpdates().catch(() => {}), 60 * 60e3);
@@ -393,7 +393,7 @@ function checkUpdates() {
     }
     autoUpdater.autoDownload = true;
     autoUpdater.on('update-downloaded', async (info) => {
-      const r = await dialog.showMessageBox(win, { type: 'info', buttons: ['Restart now', 'Later'], defaultId: 0, title: 'Update ready', message: `Georgia Simulations ${info.version} is ready.`, detail: 'Restart the app to finish updating.' });
+      const r = await dialog.showMessageBox(win, { type: 'info', buttons: ['Restart now', 'Later'], defaultId: 0, title: 'Update ready', message: `California Simulations ${info.version} is ready.`, detail: 'Restart the app to finish updating.' });
       if (r.response === 0) { quitting = true; autoUpdater.quitAndInstall(); }
     });
     autoUpdater.checkForUpdates().catch(() => {});

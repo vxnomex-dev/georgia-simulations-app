@@ -1,10 +1,10 @@
 {
-  "name": "georgia-simulations",
-  "productName": "Georgia Simulations",
+  "name": "california-simulations",
+  "productName": "California Simulations",
   "version": "1.3.2",
-  "description": "Georgia Simulations CAD desktop app with in-game push-to-talk",
+  "description": "California Simulations CAD desktop app with in-game push-to-talk",
   "main": "src/main.js",
-  "author": "Georgia Simulations",
+  "author": "California Simulations",
   "license": "UNLICENSED",
   "private": true,
   "scripts": {
@@ -23,8 +23,8 @@
   },
   "build": {
     "appId": "xyz.georgiasimulations.cad",
-    "productName": "Georgia Simulations",
-    "artifactName": "GeorgiaSimulations-Setup.${ext}",
+    "productName": "California Simulations",
+    "artifactName": "CaliforniaSimulations-Setup.${ext}",
     "directories": {
       "buildResources": "build",
       "output": "dist"
@@ -53,7 +53,7 @@
       "perMachine": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Georgia Simulations",
+      "shortcutName": "California Simulations",
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico"
     },
@@ -85,18 +85,18 @@
       ],
       "icon": "build/icon.png",
       "category": "public.app-category.utilities",
-      "artifactName": "GeorgiaSimulations-${arch}.${ext}",
+      "artifactName": "CaliforniaSimulations-${arch}.${ext}",
       "identity": null,
       "hardenedRuntime": false,
       "gatekeeperAssess": false,
       "extendInfo": {
-        "NSMicrophoneUsageDescription": "Georgia Simulations uses your microphone for the in-game radio.",
+        "NSMicrophoneUsageDescription": "California Simulations uses your microphone for the in-game radio.",
         "LSApplicationCategoryType": "public.app-category.utilities"
       }
     },
     "dmg": {
-      "title": "Georgia Simulations",
-      "artifactName": "GeorgiaSimulations-${arch}.${ext}"
+      "title": "California Simulations",
+      "artifactName": "CaliforniaSimulations-${arch}.${ext}"
     }
   }
 }
