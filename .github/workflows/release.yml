@@ -31,9 +31,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           V="v$(node -p "require('./package.json').version")"
-          gh release view "$V" >/dev/null 2>&1 || gh release create "$V" --title "${V#v}" --notes "Georgia Simulations ${V#v}"
-          gh release upload "$V" dist/GeorgiaSimulations-Setup.exe dist/GeorgiaSimulations-Setup.exe.blockmap dist/latest.yml --clobber
-          for f in GeorgiaSimulations-Setup.exe GeorgiaSimulations-Setup.exe.blockmap latest.yml; do
+          gh release view "$V" >/dev/null 2>&1 || gh release create "$V" --title "${V#v}" --notes "California Simulations ${V#v}"
+          gh release upload "$V" dist/CaliforniaSimulations-Setup.exe dist/CaliforniaSimulations-Setup.exe.blockmap dist/latest.yml --clobber
+          for f in CaliforniaSimulations-Setup.exe CaliforniaSimulations-Setup.exe.blockmap latest.yml; do
             gh release view "$V" --json assets --jq '.assets[].name' | grep -qx "$f" || { echo "missing $f"; exit 1; }
           done
           echo "release $V has all files"
@@ -58,7 +58,7 @@ jobs:
         run: |
           V="v$(node -p "require('./package.json').version")"
           ls -la dist
-          FILES="GeorgiaSimulations-arm64.dmg GeorgiaSimulations-x64.dmg GeorgiaSimulations-arm64.zip GeorgiaSimulations-x64.zip latest-mac.yml"
+          FILES="CaliforniaSimulations-arm64.dmg CaliforniaSimulations-x64.dmg CaliforniaSimulations-arm64.zip CaliforniaSimulations-x64.zip latest-mac.yml"
           (cd dist && gh release upload "$V" $FILES --clobber)
           # check the public download links (electron-builder sometimes leaves a second, near-empty release with the same tag)
           for f in $FILES; do
