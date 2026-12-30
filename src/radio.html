@@ -60,7 +60,7 @@
   /* car radio (assets/carradio.png, 2138 x 735, see-through screen x 606-1538, y 163-473): shown while the player is in a vehicle */
   .car { display: none; position: absolute; left: 0; top: 0; width: 2138px; height: 735px; transform: scale(0.15435); transform-origin: 0 0; filter: drop-shadow(0 -6px 30px rgba(0,0,0,.5)); }
   body.incar .car { display: block; } body.incar .radio { display: none; }
-  body.incar, body.incar html { width: 330px; height: 113px; }
+  html.incar, html.incar body { width: 330px; height: 113px; }
   .car .pic { background: url(assets/carradio.png) 0 0 / 2138px 735px no-repeat; }
   .car .lcd { left: 606px; top: 163px; width: 932px; height: 310px; padding: 20px 34px 0; }
   .car .st { height: 44px; font-size: 34px; } .car .zone { margin-top: 8px; font-size: 28px; } .car .lcd .ch, .car .ch { margin-top: 8px; font-size: 56px; }
@@ -68,7 +68,7 @@
   .car .led { left: 1580px; top: 120px; }
   /* move & resize */
   .tools, .grip { display: none; }
-  body.edit .radio { outline: 8px dashed rgba(253,187,0,.85); outline-offset: -8px; -webkit-app-region: drag; cursor: move; }
+  body.edit .radio, body.edit .car { outline: 8px dashed rgba(253,187,0,.85); outline-offset: -8px; -webkit-app-region: drag; cursor: move; }
   body.edit .tools { display: flex; position: absolute; right: 4px; top: 4px; gap: 4px; -webkit-app-region: no-drag; z-index: 5; }
   .tools button { border-radius: 99px; padding: 5px 9px; background: rgba(13,17,25,.92); color: #e9ecef; font: 700 10.5px/1 "Segoe UI", sans-serif; cursor: pointer; border: 1px solid rgba(253,187,0,.55); }
   body.edit .grip { display: block; position: absolute; right: 2px; bottom: 2px; width: 22px; height: 22px; border-radius: 6px; background: rgba(253,187,0,.92); cursor: nwse-resize; -webkit-app-region: no-drag; z-index: 5; }
@@ -105,7 +105,7 @@
     const sf = lcd.querySelector('.soft'); while (sf.children.length > 3) sf.lastChild.remove(); if (on) { const e = document.createElement('span'); sf.append(e); }
     if (on) { const p = document.createElement('div'); p.className = 'pic'; $('car').append(lcd, led, p); }
     else { const cp = $('car').querySelector('.pic'); if (cp) cp.remove(); host.append(lcd, led); host.append(document.createElement('div')).className = 'pic'; }
-    document.body.classList.toggle('incar', on); gsOverlay.car && gsOverlay.car(on);
+    document.body.classList.toggle('incar', on); document.documentElement.classList.toggle('incar', on); gsOverlay.car && gsOverlay.car(on);
     $('radio').className = ($('radio').className || 'radio'); $('car').className = 'car ' + ($('radio').className.replace('radio', '').trim());
   }
   function render() {
