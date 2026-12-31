@@ -1,7 +1,7 @@
 {
   "name": "california-simulations",
   "productName": "California Simulations",
-  "version": "1.4.4",
+  "version": "1.4.5",
   "description": "California Simulations CAD desktop app with in-game push-to-talk",
   "main": "src/main.js",
   "author": "California Simulations",

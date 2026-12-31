@@ -1,5 +1,6 @@
 name: Build & release
 # Builds the Windows installer and the macOS apps (Apple Silicon + Intel) and publishes them as a GitHub release named after package.json's version.
+# (electron-builder only builds; the steps below upload, so a tag never gets a second near-empty release.)
 # Bump "version" in package.json to ship an update; installed apps pick it up automatically.
 on:
   push:
@@ -21,7 +22,7 @@ jobs:
         run: |
           V="v$(node -p "require('./package.json').version")"
           if git ls-remote --exit-code --tags origin "refs/tags/$V" >/dev/null; then echo "$V already tagged"; else git tag "$V" && git push origin "$V"; fi
-      - run: npx electron-builder --win --publish always
+      - run: npx electron-builder --win --publish never
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # electron-builder sometimes exits before its uploads finish: upload (again) and check every file is on the release
@@ -47,7 +48,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm ci
-      - run: npx electron-builder --mac --publish always
+      - run: npx electron-builder --mac --publish never
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
