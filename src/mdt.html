@@ -9,7 +9,7 @@
   .wrap { position: absolute; left: 50%; top: 50%; width: min(100vw, 100vh * 0.97715); aspect-ratio: 1240 / 1269; transform: translate(-50%, -50%); }
   .frame { position: absolute; inset: 0; background: url(assets/laptop.png) center / 100% 100% no-repeat; pointer-events: none; z-index: 3; filter: drop-shadow(0 18px 28px rgba(0,0,0,.55)); }
   .screen { position: absolute; left: 16.94%; top: 7.64%; width: 66.21%; height: 41.45%; overflow: hidden; background: #050607; z-index: 1; border-radius: 2px; }
-  webview { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #0d1119; }
+  webview { position: absolute; left: 0; top: 0; width: 1280px; height: 820px; border: 0; background: #0d1119; }
   .boot { position: absolute; inset: 0; display: grid; place-items: center; background: radial-gradient(circle at 50% 45%, #0f1a36, #070a12 72%); color: #cfd6e6; transition: opacity .6s; z-index: 2; }
   .boot.gone { opacity: 0; pointer-events: none; }
   .boot div { display: grid; justify-items: center; gap: 12px; font: 600 12px/1 "Segoe UI", sans-serif; letter-spacing: .18em; text-transform: uppercase; }
@@ -48,7 +48,13 @@
 <script>
   const screen = document.querySelector('.screen');
   let wv = null;
-  function fit() { if (!wv) return; const z = Math.max(0.45, Math.min(1.1, screen.clientWidth / 1280)); try { wv.setZoomFactor(z); } catch (e) {} }
+  /* the CAD is laid out on a 1280-wide desktop, then shrunk to fit the laptop's glass (a transform, so nothing gets cut off) */
+  const VW = 1280;
+  function fit() {
+    if (!wv) return; const W = screen.clientWidth, H = screen.clientHeight; if (!W || !H) return;
+    const k = W / VW; wv.style.width = VW + 'px'; wv.style.height = Math.ceil(H / k) + 'px'; wv.style.transformOrigin = '0 0'; wv.style.transform = 'scale(' + k + ')';
+    try { wv.setZoomFactor(1); } catch (e) {}
+  }
   function boot(hash) {
     if (wv) return;
     wv = document.createElement('webview');
