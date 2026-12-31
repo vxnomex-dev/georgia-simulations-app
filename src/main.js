@@ -62,10 +62,11 @@ function startHook() {
 }
 
 /* ---------------- windows ---------------- */
+const OURS = /^https:\/\/([a-z0-9-]+\.)?(georgiasimulations\.xyz|[a-z0-9-]+\.up\.railway\.app)(\/|$|:)/i;
 function createWindow() {
   const ses = session.fromPartition('persist:gs');
-  ses.setPermissionRequestHandler((wc, permission, cb, details) => cb(['media', 'notifications', 'clipboard-sanitized-write', 'fullscreen'].includes(permission) && /^https:\/\/georgiasimulations\.xyz/.test(details.requestingUrl || wc.getURL())));
-  ses.setPermissionCheckHandler((wc, permission, origin) => ['media', 'notifications'].includes(permission) && /^https:\/\/georgiasimulations\.xyz/.test(origin || ''));
+  ses.setPermissionRequestHandler((wc, permission, cb, details) => cb(['media', 'notifications', 'clipboard-sanitized-write', 'fullscreen'].includes(permission) && OURS.test(details.requestingUrl || wc.getURL())));
+  ses.setPermissionCheckHandler((wc, permission, origin) => ['media', 'notifications'].includes(permission) && OURS.test(origin || ''));
 
   win = new BrowserWindow({
     width: 1500, height: 900, minWidth: 1000, minHeight: 640, backgroundColor: '#111111', show: false, title: 'California Simulations',
@@ -408,9 +409,13 @@ function checkUpdates() {
   } catch { }
 }
 
+// radio and dispatch audio must play without a click first (otherwise the page's sound stays muted until you click)
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 app.whenReady().then(() => {
   OVS = ovLoad();
-  if (MAC) systemPreferences.askForMediaAccess('microphone').catch(() => {});
+  if (MAC) systemPreferences.askForMediaAccess('microphone').then(ok => {
+    if (!ok && systemPreferences.getMediaAccessStatus('microphone') === 'denied') dialog.showMessageBox({ type: 'warning', message: 'Microphone is off for California Simulations', detail: 'Open System Settings → Privacy & Security → Microphone and turn on California Simulations, then restart the app. Without it the radio can\'t hear you.' }).catch(() => {});
+  }).catch(() => {});
   createWindow(); createOverlay(); createTray(); startHook(); registerKeys();
   // overlays that were on last time come back once the CAD page confirms police access (gs:ov:set { allowed })
   // the laptop overlay's webview: same rules as the main window (no popups, only our sites)
