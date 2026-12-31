@@ -181,7 +181,7 @@ function ovDefaults() {
   const wa = screen.getPrimaryDisplay().workArea;
   return {
     v: OV_VERSION, edit: false,
-    cad: { on: false, opacity: 1, hash: '', bounds: { width: 720, height: 520, x: wa.x + wa.width - 740, y: wa.y + wa.height - 540 } },
+    cad: { on: false, opacity: 1, hash: '', bounds: { width: 640, height: 655, x: wa.x + wa.width - 660, y: wa.y + wa.height - 675 } },
     radio: { on: false, opacity: 1, scale: 0.62, bounds: { x: wa.x + 30, y: wa.y + wa.height - Math.round(RADIO_H * 0.62) } },
   };
 }
