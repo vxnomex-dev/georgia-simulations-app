@@ -57,6 +57,25 @@
   .car .lcd .soft { height: 70px; } .car .lcd .soft span { font-size: 36px; }
   .lcd .info { height: 70px; }
 
+
+  /* CHP units: the Motorola APX handheld (assets/radio-chp.png, 895 x 1756, see-through screen x 405-581, y 1129-1284) with its own green LCD */
+  .radio.chp .pic { background-image: url(assets/radio-chp.png); }
+  .radio.chp .led { left: 391px; top: 973px; width: 26px; height: 26px; }
+  .radio.chp .lcd { left: 403px; top: 1127px; width: 180px; height: 159px; padding: 0; text-align: left; color: #101410; transition: none;
+    background: radial-gradient(120% 100% at 30% 0%, #a7bfae, #97b0a1 60%, #8fa89a) !important; }
+  .radio.chp.rx .lcd { background: radial-gradient(120% 100% at 30% 0%, #b4cfa8, #a2bf95 60%, #98b58b) !important; }
+  .radio.chp.tx .lcd { background: radial-gradient(120% 100% at 30% 0%, #d2bb85, #c4aa6c 60%, #b89d5e) !important; }
+  .radio.chp.off .lcd { background: #7f9388 !important; color: #3d463f; }
+  .lcd .apx { display: none; }
+  .radio.chp .lcd > :not(.apx) { display: none; } .radio.chp .lcd .apx { display: block; position: absolute; inset: 0; font-family: "Arial Narrow", Arial, "Segoe UI", sans-serif; }
+  .apx .r1 { position: absolute; left: 6px; right: 6px; top: 3px; height: 24px; display: flex; align-items: center; gap: 9px; font: 700 21px/1 Arial, sans-serif; }
+  .apx .r1 .sp { flex: 1; } .apx .sg { display: flex; gap: 2px; align-items: flex-end; height: 17px; } .apx .sg i { width: 3.5px; background: #111; } .apx .sg i:nth-child(1) { height: 5px } .apx .sg i:nth-child(2) { height: 8px } .apx .sg i:nth-child(3) { height: 11px } .apx .sg i:nth-child(4) { height: 14px } .apx .sg i:nth-child(5) { height: 17px }
+  .radio.chp.rx .apx .sg i { animation: sig 1.1s infinite; } .radio.chp.rx .apx .sg i:nth-child(2) { animation-delay: .1s } .radio.chp.rx .apx .sg i:nth-child(3) { animation-delay: .2s } .radio.chp.rx .apx .sg i:nth-child(4) { animation-delay: .3s }
+  .apx .r2 { position: absolute; right: 8px; top: 30px; display: flex; gap: 14px; align-items: center; } .apx .r2 svg, .apx .r1 svg { height: 17px; width: auto; display: block; }
+  .apx .mid { position: absolute; left: 6px; right: 6px; top: 56px; bottom: 30px; display: flex; flex-direction: column; justify-content: center; text-align: center; gap: 5px; }
+  .apx .mid b { font: 700 23px/1.05 Arial, sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .apx .mid span { font: 600 17px/1.1 Arial, sans-serif; opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .radio.chp.tx .apx .mid b { font-size: 27px; letter-spacing: .06em; }
+  .apx .sk { position: absolute; left: 0; right: 0; bottom: 0; height: 24px; display: flex; background: #4d5f57; color: #eef3ef; font: 600 19px/24px Arial, sans-serif; text-align: center; } .apx .sk span { flex: 1; } .apx .sk span + span { border-left: 2px solid #c9d4cc; }
   /* car radio (assets/carradio.png, 2138 x 735, see-through screen x 606-1538, y 163-473): shown while the player is in a vehicle */
   .car { display: none; position: absolute; left: 0; top: 0; width: 2138px; height: 735px; transform: scale(0.15435); transform-origin: 0 0; filter: drop-shadow(0 -6px 30px rgba(0,0,0,.5)); }
   body.incar .car { display: block; } body.incar .radio { display: none; }
@@ -84,6 +103,15 @@
       <div class="ch" id="ch"><span>No channel</span></div>
       <div class="info" id="info"><small>Join a channel in the CAD</small></div>
       <div class="soft"><span>Scan</span><span>GPS</span><span>SnSel</span></div>
+      <div class="apx">
+        <div class="r1"><b id="axCh">---</b><span class="sg"><i></i><i></i><i></i><i></i><i></i></span><b id="axZone">---</b><span class="sp"></span>
+          <svg viewBox="0 0 12 20"><path d="M2 5l8 10-4 4V1l4 4-8 10" fill="none" stroke="#1d4fd8" stroke-width="2.200" stroke-linejoin="round"/></svg>
+          <svg viewBox="0 0 30 16"><rect x="1" y="1.500" width="25" height="13" rx="2" fill="none" stroke="#111" stroke-width="2"/><rect x="27" y="5" width="2.500" height="6" fill="#111"/><rect x="3.500" y="4" width="20" height="8" fill="#1f6a22"/></svg></div>
+        <div class="r2"><svg viewBox="0 0 30 22"><rect x="1" y="1" width="28" height="20" fill="#111"/><path d="M2 3l13 10L28 3" fill="none" stroke="#a9c1b0" stroke-width="2"/></svg>
+          <svg viewBox="0 0 24 24"><path d="M12 2l3 6 6.500 1-4.700 4.600 1.100 6.600L12 17.200 6.100 20.200l1.100-6.600L2.500 9l6.500-1z" fill="#ffd21f" stroke="#111" stroke-width="2" stroke-linejoin="round"/></svg></div>
+        <div class="mid"><b id="axMain">No channel</b><span id="axSub">Join a channel in the CAD</span></div>
+        <div class="sk"><span>Zone</span><span>Chan</span></div>
+      </div>
     </div>
     <div class="led"></div>
     <div class="pic"></div>
@@ -104,13 +132,14 @@
     const lcd = $('lcd'), led = document.querySelector('.led'), pic = document.querySelector('.radio > .pic'), host = on ? $('car') : $('radio');
     const sf = lcd.querySelector('.soft'); while (sf.children.length > 3) sf.lastChild.remove(); if (on) { const e = document.createElement('span'); sf.append(e); }
     if (on) { const p = document.createElement('div'); p.className = 'pic'; $('car').append(lcd, led, p); }
-    else { const cp = $('car').querySelector('.pic'); if (cp) cp.remove(); host.append(lcd, led); host.append(document.createElement('div')).className = 'pic'; }
+    else { const cp = $('car').querySelector('.pic'); if (cp) cp.remove(); const np = document.createElement('div'); np.className = 'pic'; host.append(lcd, led, np); }
     document.body.classList.toggle('incar', on); document.documentElement.classList.toggle('incar', on); gsOverlay.car && gsOverlay.car(on);
     $('radio').className = ($('radio').className || 'radio'); $('car').className = 'car ' + ($('radio').className.replace('radio', '').trim());
   }
   function render() {
     const s = last || {}, on = s.on !== false && !!(s.channel || s.channelName), mode = s.mode === 'tx' ? 'tx' : s.mode === 'rx' ? 'rx' : '';
-    $('radio').className = 'radio ' + (on || mode ? mode : 'off'); $('car').className = 'car ' + (on || mode ? mode : 'off');
+    const chp = /^chp$/i.test(String((s.me && s.me.dept) || ''));
+    $('radio').className = 'radio ' + (on || mode ? mode : 'off') + (chp ? ' chp' : ''); $('car').className = 'car ' + (on || mode ? mode : 'off');
     $('badge').textContent = mode === 'tx' ? 'TX' : mode === 'rx' ? 'RX' : on ? 'STBY' : 'OFF';
     $('zone').innerHTML = on ? `${s.channel ? `<em>${esc(s.channel)}</em> ` : ''}${esc(s.zone || 'Statewide')}` : 'California Simulations';
     $('ch').innerHTML = on ? `<span>${esc(s.channelName || s.channel)}</span>` : '<span>No channel</span>';
@@ -120,6 +149,9 @@
     else if (on) info = `<b style="font-size:11px;opacity:.9">${esc(s.freq || '')}</b><small>${s.me && s.me.callsign ? `ID ${esc(s.me.callsign)} · ` : ''}PTT ${esc(s.key || '')}</small>`;
     else info = '<small>Join a channel in the CAD</small>';
     $('info').innerHTML = info;
+    $('axCh').textContent = on ? String(s.channel || '---').slice(0, 5) : '---'; $('axZone').textContent = on ? String(s.zone || 'AAA').replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase() : '---';
+    $('axMain').textContent = mode === 'tx' ? 'TRANSMIT' : on ? (s.channelName || s.channel || '') : 'No channel';
+    $('axSub').textContent = mode === 'tx' ? ((s.me && s.me.callsign) || 'Mic open') : mode === 'rx' && s.talker ? (s.talker.callsign || short(s.talker.name) || 'Receiving') : on ? ((s.me && s.me.callsign) ? 'ID ' + s.me.callsign : '') : 'Join a channel in the CAD';
   }
   setInterval(() => { const t = document.getElementById('t'); if (t && txStart) t.textContent = ((Date.now() - txStart) / 1000).toFixed(1) + 's'; }, 100);
   gsOverlay.onState((s) => { setCar(!!(s && s.car)); if (s && s.mode === 'tx' && !(last && last.mode === 'tx')) txStart = Date.now(); last = s; render(); });
